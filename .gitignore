@@ -1,0 +1,21 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Web
+web/node_modules/
+web/dist/
+
+# Temp files
+*.tmp
+
+# Explicitly keep ModelDNA store artifacts, reports, and seed graph tracked
+!data/*.rl
+!data/*.md
+!web/public/seed-graph.json

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "modeldna"
+version = "0.1.0"
+description = "AI model lineage and SPDX 3.0 license compliance graph powered by RelateDB"
+requires-python = ">=3.10"
+dependencies = [
+    "fastembed>=0.9.1",
+    "httpx>=0.29.0",
+    "pyyaml>=6.0.4",
+    "relate-db>=1.4.0",
+]
+
+[project.scripts]
+modeldna = "modeldna.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/modeldna"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
