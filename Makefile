@@ -1,10 +1,10 @@
 .PHONY: proof test verify-store
 
 proof:
-	@echo "[TODO] proof target not yet implemented — will run end-to-end ModelDNA RelateDB proof."
+	RELATE_PREVIEW=ontology,hybrid-search .venv/bin/python -m modeldna.proof
 
 test:
-	uv run pytest
+	RELATE_PREVIEW=ontology,hybrid-search .venv/bin/pytest -v
 
 verify-store:
-	@echo "[TODO] verify-store target not yet implemented — will verify data/*.rl store integrity."
+	relate info -d ./data/hf-ecosystem.rl

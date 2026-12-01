@@ -1,0 +1,297 @@
+schema: "https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json"
+id: "modeldna-spdx3-aibom"
+name: "ModelDNA SPDX-3.0 AI-BOM"
+version: "1.0.0"
+description: >-
+  SPDX 3.0 AI Bill of Materials (AI-BOM) lineage and license compliance graph
+  for Hugging Face models, training datasets, licenses, organizations, and papers.
+
+nodes:
+  Model:
+    label: Model
+    description: "A Hugging Face AI model artifact with declared/concluded SPDX license compliance metadata and a 384-dim BAAI/bge-small-en-v1.5 embedding."
+    properties:
+      id:
+        type: STRING
+        description: "Canonical Hugging Face repository ID (org/model)."
+        must_exist: true
+        unique: true
+      org:
+        type: STRING
+        description: "Publishing Hugging Face organization or user namespace."
+        must_exist: true
+      declared_license:
+        type: STRING
+        description: "License declared on the model card."
+        must_exist: true
+      concluded_license:
+        type: STRING
+        description: "Most restrictive SPDX license concluded across upstream lineage."
+        must_exist: true
+      concluded_tier:
+        type: STRING
+        description: "Concluded compliance tier: permissive, unknown, custom_restrictive, copyleft, or non_commercial."
+        must_exist: true
+      concluded_rank:
+        type: INTEGER
+        description: "Numeric severity rank of concluded_tier (1=permissive .. 5=non_commercial)."
+        must_exist: true
+      concluded_hops:
+        type: INTEGER
+        description: "Shortest hop distance to the ancestor dictating concluded_license."
+        must_exist: true
+      concluded_source:
+        type: STRING
+        description: "ID of the ancestor model or dataset dictating concluded_license."
+        must_exist: true
+      concluded_source_type:
+        type: STRING
+        description: "Entity type of concluded_source (Model or Dataset)."
+        must_exist: true
+      has_divergence:
+        type: BOOLEAN
+        description: "True when concluded_license is stricter than declared_license."
+        must_exist: true
+      has_undeclared_parent:
+        type: BOOLEAN
+        description: "True when an upstream parent was discovered in adapter_config.json or mergekit_config.yml but omitted from cardData/tags."
+        must_exist: true
+      has_pickle:
+        type: BOOLEAN
+        description: "True when model weights rely on unsafe pickle formats instead of safetensors/GGUF."
+        must_exist: true
+      gated:
+        type: BOOLEAN
+        description: "True when Hugging Face repository access is gated."
+        must_exist: true
+      downloads:
+        type: INTEGER
+        description: "30-day Hugging Face download count."
+        must_exist: true
+      likes:
+        type: INTEGER
+        description: "Hugging Face repository like count."
+        must_exist: true
+      params_b:
+        type: FLOAT
+        description: "Estimated parameter count in billions."
+        must_exist: true
+      pipeline_tag:
+        type: STRING
+        description: "Hugging Face task pipeline tag."
+        must_exist: true
+      weight_format:
+        type: STRING
+        description: "Primary weight serialization format (safetensors, gguf, pickle, etc.)."
+        must_exist: true
+      commit_sha:
+        type: STRING
+        description: "Hugging Face repository commit SHA at crawl time."
+        must_exist: true
+      hf_url:
+        type: STRING
+        description: "Canonical Hugging Face model URL."
+        must_exist: true
+      summary:
+        type: STRING
+        description: "Normalized text summary indexed for fulltext and vector search."
+        must_exist: true
+      tags_text:
+        type: STRING
+        description: "Flattened Hugging Face tags indexed for fulltext search."
+        must_exist: true
+      embedding:
+        type: "VECTOR<FLOAT32>"
+        description: "384-dim BAAI/bge-small-en-v1.5 semantic embedding vector."
+        must_exist: true
+
+  Dataset:
+    label: Dataset
+    description: "A Hugging Face training dataset referenced by one or more models."
+    properties:
+      id:
+        type: STRING
+        description: "Canonical Hugging Face dataset ID."
+        must_exist: true
+        unique: true
+      declared_license:
+        type: STRING
+        description: "License declared on the dataset card."
+        must_exist: true
+      hf_url:
+        type: STRING
+        description: "Canonical Hugging Face dataset URL."
+        must_exist: true
+
+  License:
+    label: License
+    description: "An SPDX 3.0 / AI model license classification node."
+    properties:
+      spdx_id:
+        type: STRING
+        description: "Normalized SPDX or Hugging Face license identifier."
+        must_exist: true
+        unique: true
+      tier:
+        type: STRING
+        description: "Compliance tier (permissive, unknown, custom_restrictive, copyleft, non_commercial)."
+        must_exist: true
+      rank:
+        type: INTEGER
+        description: "Restrictiveness rank (1=permissive .. 5=non_commercial)."
+        must_exist: true
+      commercial_ok:
+        type: BOOLEAN
+        description: "True if commercial deployment is permitted under this license."
+        must_exist: true
+      requires_attribution:
+        type: BOOLEAN
+        description: "True if attribution notice is required."
+        must_exist: true
+
+  Organization:
+    label: Organization
+    description: "A Hugging Face publisher organization or user account."
+    properties:
+      name:
+        type: STRING
+        description: "Organization or user handle."
+        must_exist: true
+        unique: true
+      hf_url:
+        type: STRING
+        description: "Canonical Hugging Face profile URL."
+        must_exist: true
+
+  Paper:
+    label: Paper
+    description: "An arXiv research paper cited by a model card."
+    properties:
+      arxiv_id:
+        type: STRING
+        description: "arXiv identifier."
+        must_exist: true
+        unique: true
+      url:
+        type: STRING
+        description: "Canonical arXiv paper URL."
+        must_exist: true
+
+relationships:
+  FINE_TUNED_FROM:
+    type: FINE_TUNED_FROM
+    description: "Child model was fine-tuned from parent model weights."
+    from:
+      node: Model
+    to:
+      node: Model
+    properties:
+      evidence_source:
+        type: STRING
+        description: "Metadata or config file where the parent edge was extracted."
+        must_exist: true
+      undeclared:
+        type: BOOLEAN
+        description: "True if omitted from HF cardData/tags and recovered from config files."
+        must_exist: true
+      weight:
+        type: FLOAT
+        description: "Relative lineage weight contribution."
+        must_exist: true
+
+  MERGED_FROM:
+    type: MERGED_FROM
+    description: "Child model was weight-merged from parent model (e.g. via mergekit)."
+    from:
+      node: Model
+    to:
+      node: Model
+    properties:
+      evidence_source:
+        type: STRING
+        description: "Source artifact (e.g. mergekit_config.yml or cardData)."
+        must_exist: true
+      undeclared:
+        type: BOOLEAN
+        description: "True if hidden in mergekit_config.yml without HF card declaration."
+        must_exist: true
+      weight:
+        type: FLOAT
+        description: "Merge weight contribution."
+        must_exist: true
+
+  QUANTIZED_FROM:
+    type: QUANTIZED_FROM
+    description: "Child model is a quantized derivative (e.g. GGUF/AWQ/GPTQ) of parent model."
+    from:
+      node: Model
+    to:
+      node: Model
+    properties:
+      evidence_source:
+        type: STRING
+        description: "Source artifact where the quantization parent was extracted."
+        must_exist: true
+      undeclared:
+        type: BOOLEAN
+        description: "True if omitted from HF cardData/tags."
+        must_exist: true
+      weight:
+        type: FLOAT
+        description: "Relative lineage weight contribution."
+        must_exist: true
+
+  ADAPTER_OF:
+    type: ADAPTER_OF
+    description: "Child model is a LoRA/PEFT adapter attached to a base parent model."
+    from:
+      node: Model
+    to:
+      node: Model
+    properties:
+      evidence_source:
+        type: STRING
+        description: "Source artifact (e.g. adapter_config.json or cardData)."
+        must_exist: true
+      undeclared:
+        type: BOOLEAN
+        description: "True if hidden in adapter_config.json without HF card declaration."
+        must_exist: true
+      weight:
+        type: FLOAT
+        description: "Relative lineage weight contribution."
+        must_exist: true
+
+  TRAINED_ON:
+    type: TRAINED_ON
+    description: "Model declares training or fine-tuning on a Dataset."
+    from:
+      node: Model
+    to:
+      node: Dataset
+
+  DECLARES_LICENSE:
+    type: DECLARES_LICENSE
+    description: "Model or Dataset declares a specific SPDX/HF License."
+    from:
+      nodes:
+        - Model
+        - Dataset
+    to:
+      node: License
+
+  PUBLISHED:
+    type: PUBLISHED
+    description: "Organization published a Model on Hugging Face."
+    from:
+      node: Organization
+    to:
+      node: Model
+
+  CITES_PAPER:
+    type: CITES_PAPER
+    description: "Model card cites an arXiv Paper."
+    from:
+      node: Model
+    to:
+      node: Paper
