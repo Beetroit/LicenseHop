@@ -2,39 +2,192 @@
 
 @layer base {
   :root {
+    color-scheme: light dark;
+    --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Archival Paper (Light) & Precision Graphite (Dark) */
+    --bg-canvas: light-dark(#f2efe8, #111110);
+    --bg-surface: light-dark(#fdfcfa, #181817);
+    --bg-subtle: light-dark(#ebe7dd, #21211f);
+    --bg-hover: light-dark(#e4dfd2, #292926);
+    --bg-active: light-dark(#eae6da, #2d2c28);
+
+    --border-hairline: light-dark(#ded9cd, #2b2b28);
+    --border-strong: light-dark(#c5bfb1, #3f3f3a);
+
+    --ink-primary: light-dark(#151513, #f0ede6);
+    --ink-secondary: light-dark(#4e4c45, #aba79d);
+    --ink-muted: light-dark(#67645b, #8f8b82);
+
+    /* Print-grade semantic inks — zero neon, zero AI purple */
+    --safe-fg: light-dark(#166443, #4ec68e);
+    --safe-bg: light-dark(#e6f3ec, #14261e);
+    --safe-border: light-dark(#aedbc5, #234b38);
+
+    --danger-fg: light-dark(#b32626, #f06d6d);
+    --danger-bg: light-dark(#fbeaea, #2c1616);
+    --danger-border: light-dark(#edb6b6, #592929);
+
+    --warn-fg: light-dark(#945206, #e6a642);
+    --warn-bg: light-dark(#fcf2e1, #2a2011);
+    --warn-border: light-dark(#e8ca94, #523b1a);
+
+    --hidden-fg: light-dark(#1d4bb8, #709ef5);
+    --hidden-bg: light-dark(#e8effc, #152036);
+    --hidden-border: light-dark(#b3c7f5, #294170);
+
+    --neutral-fg: light-dark(#4e4c45, #aba79d);
+    --neutral-bg: light-dark(#eae6dc, #252522);
+    --neutral-border: light-dark(#d2cdc0, #3a3a35);
+
+    --focus-ring: light-dark(#1d4bb8, #709ef5);
+    --shadow-float: light-dark(
+      0 2px 8px rgba(21, 21, 19, 0.06), 0 1px 2px rgba(21, 21, 19, 0.04),
+      0 4px 16px rgba(0, 0, 0, 0.36), 0 1px 2px rgba(0, 0, 0, 0.24)
+    );
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+    font-family: var(--font-sans);
+    accent-color: var(--hidden-fg);
+    caret-color: var(--hidden-fg);
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: dark;
-    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-size: 13.5px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  ::selection {
+    background-color: var(--hidden-bg);
+    color: var(--hidden-fg);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  a {
+    text-underline-offset: 3px;
   }
 
   code,
   pre,
   .font-mono {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
   }
 
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: #1e293b #090d16;
-  }
-}
-
-.forensic-grid {
-  background-color: #090d16;
-  background-image:
-    radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.12) 1px, transparent 0);
-  background-size: 24px 24px;
-}
-
-@keyframes pulse-border {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(168, 85, 247, 0.35);
-  }
-  50% {
-    box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.05);
+  [hidden] {
+    display: none !important;
   }
 }
 
-.undeclared-pulse {
-  animation: pulse-border 2.2s ease-in-out infinite;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native <details> disclosures with smooth intrinsic height animation */
+details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details::details-content {
+    transition:
+      block-size 200ms var(--ease-out),
+      content-visibility 200ms allow-discrete;
+  }
+}
+
+details > summary {
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details > summary .disclosure-chevron {
+  transform: rotate(-90deg);
+  transition: transform 170ms var(--ease-out);
+}
+
+details[open] > summary .disclosure-chevron {
+  transform: rotate(0deg);
+}
+
+/* Sticky top + bottom accordion headers inside the scrollable inspector */
+.inspector-section {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.inspector-section > summary {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  background-color: var(--bg-surface);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.inspector-section[open] > summary {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.inspector-section > summary:hover {
+  background-color: var(--bg-subtle);
+}
+
+/* Semantic surface helper classes */
+.tone-safe {
+  color: var(--safe-fg);
+  background-color: var(--safe-bg);
+  border-color: var(--safe-border);
+}
+
+.tone-danger {
+  color: var(--danger-fg);
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.tone-warn {
+  color: var(--warn-fg);
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+
+.tone-hidden {
+  color: var(--hidden-fg);
+  background-color: var(--hidden-bg);
+  border-color: var(--hidden-border);
+}
+
+.tone-neutral {
+  color: var(--neutral-fg);
+  background-color: var(--neutral-bg);
+  border-color: var(--neutral-border);
 }

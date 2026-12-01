@@ -1,189 +1,448 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
 import dagre from "cytoscape-dagre";
-import { ArrowDownUp, ArrowLeftRight, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  ArrowDownUp,
+  ArrowLeftRight,
+  Database,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { humanRelLabel } from "../lib/licenseScale";
 import type { AuditGraphPayload, GraphNodeData } from "../types/graph";
+import type { UiTheme } from "./KpiHeader";
 
 cytoscape.use(dagre);
 
 interface LineageCanvasProps {
   audit: AuditGraphPayload | null;
+  theme: UiTheme;
   selectedNodeId: string | null;
+  highlightedNodeId: string | null;
   onSelectNode: (node: GraphNodeData) => void;
   onFocusModel: (modelId: string) => void;
 }
 
-function tierColor(tier: string): string {
+interface CanvasPalette {
+  safe: string;
+  danger: string;
+  warn: string;
+  hidden: string;
+  neutral: string;
+  nodeBg: string;
+  focusConflictBg: string;
+  focusSafeBg: string;
+  datasetBg: string;
+  textPrimary: string;
+  textMuted: string;
+  edgeLabelBg: string;
+  selectedBorder: string;
+  edgeDefault: string;
+}
+
+function getPalette(theme: UiTheme): CanvasPalette {
+  if (theme === "dark") {
+    return {
+      safe: "#4ec68e",
+      danger: "#f06d6d",
+      warn: "#e6a642",
+      hidden: "#709ef5",
+      neutral: "#6e6a62",
+      nodeBg: "#181817",
+      focusConflictBg: "#2c1616",
+      focusSafeBg: "#14261e",
+      datasetBg: "#201f1c",
+      textPrimary: "#f0ede6",
+      textMuted: "#a9a59b",
+      edgeLabelBg: "#111110",
+      selectedBorder: "#f0ede6",
+      edgeDefault: "#4a4842",
+    };
+  }
+  return {
+    safe: "#166443",
+    danger: "#b32626",
+    warn: "#945206",
+    hidden: "#1d4bb8",
+    neutral: "#858074",
+    nodeBg: "#fdfcfa",
+    focusConflictBg: "#fbeaea",
+    focusSafeBg: "#e6f3ec",
+    datasetBg: "#f7f4ec",
+    textPrimary: "#151513",
+    textMuted: "#57544c",
+    edgeLabelBg: "#f2efe8",
+    selectedBorder: "#151513",
+    edgeDefault: "#a8a397",
+  };
+}
+
+function tierColor(tier: string, palette: CanvasPalette): string {
   switch (tier) {
     case "permissive":
-      return "#10b981";
+      return palette.safe;
     case "non_commercial":
-      return "#ef4444";
+      return palette.danger;
     case "copyleft":
     case "custom_restrictive":
-      return "#f59e0b";
+      return palette.warn;
     default:
-      return "#64748b";
+      return palette.neutral;
   }
+}
+
+function truncateLabel(label: string, maxLen = 26): string {
+  return label.length > maxLen ? `${label.slice(0, maxLen - 1)}…` : label;
+}
+
+function computeCriticalSets(audit: AuditGraphPayload): {
+  nodeIds: Set<string>;
+  edgeIds: Set<string>;
+} {
+  const nodeIds = new Set<string>([audit.focusModel.id]);
+  const edgeIds = new Set<string>();
+
+  const edgeLookup = new Map<string, string[]>();
+  for (const e of audit.edges) {
+    const pairKey = `${e.source}->${e.target}`;
+    const list = edgeLookup.get(pairKey) ?? [];
+    list.push(e.id);
+    edgeLookup.set(pairKey, list);
+    if (e.inConflictPath || e.undeclared) {
+      nodeIds.add(e.source);
+      nodeIds.add(e.target);
+      edgeIds.add(e.id);
+    }
+  }
+
+  for (const n of audit.nodes) {
+    if (n.inConflictPath) {
+      nodeIds.add(n.id);
+    }
+  }
+
+  // Include shortest 2 conflict chains cleanly so branches are clear without blowing up
+  const topConflicts = [...audit.conflicts]
+    .sort((a, b) => a.hops - b.hops)
+    .slice(0, 2);
+
+  for (const c of topConflicts) {
+    for (let i = 0; i < c.chain.length; i++) {
+      const curr = c.chain[i];
+      const currId = audit.nodes.some((n) => n.id === curr)
+        ? curr
+        : `dataset:${curr}`;
+      if (audit.nodes.some((n) => n.id === currId)) {
+        nodeIds.add(currId);
+      }
+      if (i + 1 < c.chain.length) {
+        const next = c.chain[i + 1];
+        const nextId = audit.nodes.some((n) => n.id === next)
+          ? next
+          : `dataset:${next}`;
+        const matched = edgeLookup.get(`${currId}->${nextId}`);
+        if (matched) {
+          for (const eid of matched) edgeIds.add(eid);
+        }
+      }
+    }
+  }
+
+  // If no conflicts exist (clean model), show immediate parents (up to 10 nodes)
+  if (nodeIds.size <= 1) {
+    for (const e of audit.edges) {
+      if (e.source === audit.focusModel.id && nodeIds.size < 10) {
+        nodeIds.add(e.target);
+        edgeIds.add(e.id);
+      }
+    }
+  }
+
+  // Always keep edges between already-included critical nodes when those edges are conflict/undeclared
+  for (const e of audit.edges) {
+    if (nodeIds.has(e.source) && nodeIds.has(e.target) && (e.inConflictPath || e.undeclared || edgeIds.size === 0)) {
+      edgeIds.add(e.id);
+    }
+  }
+
+  return { nodeIds, edgeIds };
 }
 
 export function LineageCanvas({
   audit,
+  theme,
   selectedNodeId,
+  highlightedNodeId,
   onSelectNode,
   onFocusModel,
 }: LineageCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<Core | null>(null);
+
   const [rankDir, setRankDir] = useState<"TB" | "LR">("TB");
+  const [graphMode, setGraphMode] = useState<"critical" | "full">("critical");
+  const [showDatasets, setShowDatasets] = useState(true);
+  const [dimUnrelated, setDimUnrelated] = useState(true);
+
+  const criticalSets = useMemo(
+    () => (audit ? computeCriticalSets(audit) : { nodeIds: new Set<string>(), edgeIds: new Set<string>() }),
+    [audit],
+  );
+
+  // Default dense graphs (>10 nodes) to critical path; show compact graphs in full
+  useEffect(() => {
+    if (!audit) return;
+    const shouldFocusCritical =
+      audit.nodes.length > 10 && criticalSets.nodeIds.size < audit.nodes.length;
+    setGraphMode(shouldFocusCritical ? "critical" : "full");
+  }, [audit?.focusModel.id]);
+
+  const hasDatasets = useMemo(
+    () => Boolean(audit?.nodes.some((n) => n.kind === "Dataset")),
+    [audit],
+  );
+
+  const criticalCount = useMemo(() => {
+    if (!audit) return 0;
+    return audit.nodes.filter(
+      (n) => criticalSets.nodeIds.has(n.id) && (showDatasets || n.kind !== "Dataset"),
+    ).length;
+  }, [audit, criticalSets, showDatasets]);
+
+  const fullCount = useMemo(() => {
+    if (!audit) return 0;
+    return audit.nodes.filter((n) => showDatasets || n.kind !== "Dataset").length;
+  }, [audit, showDatasets]);
+
+  const canToggleScope = criticalCount > 0 && criticalCount < fullCount;
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !audit) return;
 
+    const palette = getPalette(theme);
     const nodeLookup = new Map<string, GraphNodeData>();
     for (const n of audit.nodes) {
       nodeLookup.set(n.id, n);
     }
 
+    const effectiveMode = canToggleScope ? graphMode : "full";
+    const visibleNodes = audit.nodes.filter((n) => {
+      if (!showDatasets && n.kind === "Dataset") return false;
+      if (effectiveMode === "critical" && !criticalSets.nodeIds.has(n.id)) return false;
+      return true;
+    });
+    const visibleNodeIds = new Set(visibleNodes.map((n) => n.id));
+    const visibleEdges = audit.edges.filter((e) => {
+      if (!visibleNodeIds.has(e.source) || !visibleNodeIds.has(e.target)) return false;
+      if (effectiveMode === "critical") {
+        return criticalSets.edgeIds.has(e.id) || (criticalSets.nodeIds.has(e.source) && criticalSets.nodeIds.has(e.target));
+      }
+      return true;
+    });
+
+    const isDense = visibleNodes.length > 14;
+    const shouldDim = effectiveMode === "full" && dimUnrelated && canToggleScope;
+
     const elements: ElementDefinition[] = [
-      ...audit.nodes.map((n) => ({
-        data: {
-          id: n.id,
-          label: `${n.label}\n[${n.declaredLicense}${n.hasDivergence ? ` → ${n.concludedLicense}` : ""}]`,
-          kind: n.kind,
-          color: tierColor(n.concludedTier),
-          isFocus: n.isFocus ? "yes" : "no",
-          inConflict: n.inConflictPath ? "yes" : "no",
-        },
-      })),
-      ...audit.edges.map((e) => ({
-        data: {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          label: e.undeclared
-            ? `UNDECLARED · ${e.evidenceSource}`
-            : e.relType,
-          undeclared: e.undeclared ? "yes" : "no",
-          inConflict: e.inConflictPath ? "yes" : "no",
-          isDataset: e.relType === "TRAINED_ON" ? "yes" : "no",
-        },
-      })),
+      ...visibleNodes.map((n) => {
+        const isCritical = criticalSets.nodeIds.has(n.id);
+        const licLine =
+          n.isFocus && n.hasDivergence
+            ? `${n.declaredLicense} → ${n.concludedLicense}`
+            : n.kind === "Dataset"
+              ? `dataset · ${n.declaredLicense}`
+              : n.declaredLicense;
+        return {
+          data: {
+            id: n.id,
+            label: `${truncateLabel(n.label, 24)}\n${licLine}`,
+            kind: n.kind,
+            borderColor: tierColor(n.concludedTier, palette),
+            isFocus: n.isFocus ? "yes" : "no",
+            inConflict: n.inConflictPath || (n.isFocus && n.hasDivergence) ? "yes" : "no",
+            dimmed: shouldDim && !isCritical ? "yes" : "no",
+          },
+        };
+      }),
+      ...visibleEdges.map((e) => {
+        const isCritical = criticalSets.edgeIds.has(e.id) || e.inConflictPath || e.undeclared;
+        const isConflictEdge =
+          !e.undeclared &&
+          e.relType !== "TRAINED_ON" &&
+          (e.inConflictPath ||
+            (criticalSets.edgeIds.has(e.id) &&
+              audit.conflicts.some((c) => c.category === "WEIGHT_LINEAGE_CONFLICT")));
+        const label = e.undeclared
+          ? `hidden · ${e.evidenceSource}`
+          : !isDense || isCritical
+            ? humanRelLabel(e.relType).toLowerCase()
+            : "";
+        return {
+          data: {
+            id: e.id,
+            source: e.source,
+            target: e.target,
+            label,
+            undeclared: e.undeclared ? "yes" : "no",
+            inConflict: isConflictEdge ? "yes" : "no",
+            isDataset: e.relType === "TRAINED_ON" ? "yes" : "no",
+            dimmed: shouldDim && !isCritical ? "yes" : "no",
+          },
+        };
+      }),
     ];
 
     const cy = cytoscape({
       container,
       elements,
-      minZoom: 0.25,
-      maxZoom: 2.5,
+      minZoom: 0.22,
+      maxZoom: 2.4,
       style: [
         {
           selector: "node",
           style: {
             shape: "round-rectangle",
-            width: 196,
-            height: 46,
-            "text-max-width": "182px",
-            "background-color": "#0f172a",
-            "border-width": 2,
-            "border-color": "data(color)",
+            width: 204,
+            height: 52,
+            "text-max-width": "188px",
+            "background-color": palette.nodeBg,
+            "border-width": 1.6,
+            "border-color": "data(borderColor)",
             label: "data(label)",
             "text-wrap": "wrap",
             "text-valign": "center",
             "text-halign": "center",
-            color: "#e2e8f0",
-            "font-family": "JetBrains Mono, monospace",
-            "font-size": 10,
-            "line-height": 1.35,
+            color: palette.textPrimary,
+            "font-family": "IBM Plex Sans, system-ui, sans-serif",
+            "font-size": 11,
+            "font-weight": 500,
+            "line-height": 1.4,
           },
         },
         {
           selector: 'node[kind = "Dataset"]',
           style: {
             shape: "hexagon",
-            "background-color": "#131c31",
-            padding: "12px",
+            "background-color": palette.datasetBg,
+            padding: "10px",
           },
         },
         {
           selector: 'node[inConflict = "yes"]',
           style: {
-            "border-width": 3,
-            "border-color": "#ef4444",
-            "background-color": "#261119",
+            "border-width": 2.2,
+            "border-color": palette.danger,
           },
         },
         {
           selector: 'node[isFocus = "yes"]',
           style: {
-            "border-width": 3.5,
-            "background-color": "#111c33",
-            "font-weight": "bold",
+            "border-width": 2.6,
+            "font-weight": 700,
+            "background-color": palette.focusSafeBg,
+          },
+        },
+        {
+          selector: 'node[isFocus = "yes"][inConflict = "yes"]',
+          style: {
+            "background-color": palette.focusConflictBg,
+          },
+        },
+        {
+          selector: 'node[dimmed = "yes"]',
+          style: {
+            opacity: 0.26,
           },
         },
         {
           selector: "node:selected",
           style: {
-            "border-width": 4,
-            "border-color": "#38bdf8",
+            "border-width": 3,
+            "border-color": palette.selectedBorder,
+            opacity: 1,
+          },
+        },
+        {
+          selector: "node.hovered-from-inspector",
+          style: {
+            "border-width": 3.2,
+            "border-color": palette.selectedBorder,
+            opacity: 1,
           },
         },
         {
           selector: "edge",
           style: {
-            width: 2,
+            width: 1.5,
             "curve-style": "bezier",
             "target-arrow-shape": "triangle",
-            "line-color": "#475569",
-            "target-arrow-color": "#475569",
+            "arrow-scale": 0.9,
+            "line-color": palette.edgeDefault,
+            "target-arrow-color": palette.edgeDefault,
             label: "data(label)",
-            "font-family": "JetBrains Mono, monospace",
-            "font-size": 8.5,
-            color: "#94a3b8",
-            "text-background-color": "#090d16",
-            "text-background-opacity": 0.9,
-            "text-background-padding": "2px",
-            "text-rotation": "autorotate",
+            "font-family": "IBM Plex Sans, system-ui, sans-serif",
+            "font-size": 10,
+            color: palette.textMuted,
+            "text-background-color": palette.edgeLabelBg,
+            "text-background-opacity": 1,
+            "text-background-shape": "roundrectangle",
+            "text-background-padding": "4px",
+            "text-border-width": 1,
+            "text-border-color": palette.edgeDefault,
+            "text-border-opacity": 0.45,
           },
         },
         {
           selector: 'edge[isDataset = "yes"]',
           style: {
             "line-style": "dotted",
-            "line-color": "#f59e0b",
-            "target-arrow-color": "#f59e0b",
-            color: "#fcd34d",
+            width: 1.8,
+            "line-color": palette.warn,
+            "target-arrow-color": palette.warn,
+            color: palette.warn,
           },
         },
         {
           selector: 'edge[inConflict = "yes"]',
           style: {
-            width: 3.5,
-            "line-color": "#ef4444",
-            "target-arrow-color": "#ef4444",
-            color: "#fca5a5",
+            width: 2.4,
+            "line-color": palette.danger,
+            "target-arrow-color": palette.danger,
+            color: palette.danger,
           },
         },
         {
           selector: 'edge[undeclared = "yes"]',
           style: {
-            width: 3.5,
+            width: 2.5,
             "line-style": "dashed",
-            "line-dash-pattern": [8, 4],
-            "line-color": "#a855f7",
-            "target-arrow-color": "#a855f7",
-            color: "#e9d5ff",
-            "font-weight": "bold",
+            "line-dash-pattern": [7, 4],
+            "line-color": palette.hidden,
+            "target-arrow-color": palette.hidden,
+            color: palette.hidden,
+            "font-family": "IBM Plex Mono, monospace",
+            "font-weight": 600,
+          },
+        },
+        {
+          selector: 'edge[dimmed = "yes"]',
+          style: {
+            opacity: 0.2,
           },
         },
       ],
       layout: {
         name: "dagre",
         rankDir,
-        nodeSep: 48,
-        rankSep: 78,
-        padding: 36,
+        nodeSep: 52,
+        rankSep: 86,
+        edgeSep: 24,
+        ranker: "tight-tree",
+        edgeWeight: (edge: cytoscape.EdgeSingular) =>
+          edge.data("isDataset") === "yes" ? 1 : edge.data("undeclared") === "yes" ? 4 : 6,
+        padding: 48,
       } as cytoscape.LayoutOptions,
     });
 
@@ -203,9 +462,19 @@ export function LineageCanvas({
 
     cyRef.current = cy;
 
+    // Fit comfortably without over-zooming tiny graphs
+    if (cy.zoom() > 1.15) {
+      cy.zoom(1.05);
+      cy.center();
+    }
+
     const ro = new ResizeObserver(() => {
       cy.resize();
-      cy.fit(undefined, 36);
+      cy.fit(undefined, 48);
+      if (cy.zoom() > 1.15) {
+        cy.zoom(1.05);
+        cy.center();
+      }
     });
     ro.observe(container);
 
@@ -214,96 +483,260 @@ export function LineageCanvas({
       cy.destroy();
       cyRef.current = null;
     };
-  }, [audit, rankDir, onSelectNode, onFocusModel]);
+  }, [
+    audit,
+    theme,
+    rankDir,
+    graphMode,
+    showDatasets,
+    dimUnrelated,
+    canToggleScope,
+    criticalSets,
+    onSelectNode,
+    onFocusModel,
+  ]);
 
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy || !selectedNodeId) return;
     cy.nodes().unselect();
-    cy.getElementById(selectedNodeId).select();
+    const target = cy.getElementById(selectedNodeId);
+    if (target.nonempty()) {
+      target.select();
+    }
   }, [selectedNodeId]);
 
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    cy.nodes().removeClass("hovered-from-inspector");
+    if (highlightedNodeId) {
+      const direct = cy.getElementById(highlightedNodeId);
+      const dsTarget = cy.getElementById(`dataset:${highlightedNodeId}`);
+      if (direct.nonempty()) direct.addClass("hovered-from-inspector");
+      else if (dsTarget.nonempty()) dsTarget.addClass("hovered-from-inspector");
+    }
+  }, [highlightedNodeId]);
+
+  const effectiveMode = canToggleScope ? graphMode : "full";
+
   return (
-    <section className="forensic-grid relative flex min-h-[360px] flex-1 flex-col overflow-hidden">
-      {/* Canvas Toolbar */}
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-md border border-slate-800/90 bg-[#0b1120]/90 px-2.5 py-1.5 font-mono text-[11px] backdrop-blur">
-          <span className="font-semibold text-slate-200">
-            {audit ? audit.focusModel.id : "Select a model"}
-          </span>
-          {audit && (
-            <span className="text-slate-500">
-              · {audit.nodes.length} nodes · {audit.edges.length} edges ·{" "}
-              <span className="text-emerald-400">
-                {audit.elapsedMs.toFixed(1)} ms
-              </span>
-            </span>
+    <section
+      aria-label="Lineage graph"
+      className="relative flex min-h-[380px] flex-1 flex-col overflow-hidden"
+      style={{ backgroundColor: "var(--bg-canvas)" }}
+    >
+      {/* Top Floating Controls */}
+      <div className="pointer-events-none absolute top-3.5 right-3.5 left-3.5 z-10 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          {canToggleScope ? (
+            <div
+              role="group"
+              aria-label="Graph scope"
+              className="inline-flex items-center rounded-md border p-1 select-none"
+              style={{
+                backgroundColor: "var(--bg-surface)",
+                borderColor: "var(--border-hairline)",
+                boxShadow: "var(--shadow-float)",
+              }}
+            >
+              <button
+                type="button"
+                aria-pressed={effectiveMode === "critical"}
+                onClick={() => setGraphMode("critical")}
+                className="rounded px-2.5 py-1 text-[12px] font-medium transition-colors"
+                style={
+                  effectiveMode === "critical"
+                    ? {
+                        backgroundColor: "var(--ink-primary)",
+                        color: "var(--bg-surface)",
+                      }
+                    : { color: "var(--ink-secondary)" }
+                }
+              >
+                Critical path (<span className="tabular-nums">{criticalCount}</span>)
+              </button>
+              <button
+                type="button"
+                aria-pressed={effectiveMode === "full"}
+                onClick={() => setGraphMode("full")}
+                className="rounded px-2.5 py-1 text-[12px] font-medium transition-colors"
+                style={
+                  effectiveMode === "full"
+                    ? {
+                        backgroundColor: "var(--ink-primary)",
+                        color: "var(--bg-surface)",
+                      }
+                    : { color: "var(--ink-secondary)" }
+                }
+              >
+                Full lineage (<span className="tabular-nums">{fullCount}</span>)
+              </button>
+            </div>
+          ) : (
+            audit && (
+              <div
+                className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[12px]"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-hairline)",
+                  color: "var(--ink-secondary)",
+                  boxShadow: "var(--shadow-float)",
+                }}
+              >
+                <span className="tabular-nums font-medium" style={{ color: "var(--ink-primary)" }}>
+                  {fullCount} {fullCount === 1 ? "node" : "nodes"}
+                </span>
+                <span>·</span>
+                <span>Full lineage</span>
+              </div>
+            )
+          )}
+
+          {hasDatasets && (
+            <button
+              type="button"
+              aria-pressed={showDatasets}
+              onClick={() => setShowDatasets((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[12px] font-medium transition-colors"
+              style={{
+                backgroundColor: showDatasets ? "var(--bg-active)" : "var(--bg-surface)",
+                borderColor: showDatasets ? "var(--border-strong)" : "var(--border-hairline)",
+                color: showDatasets ? "var(--ink-primary)" : "var(--ink-secondary)",
+                boxShadow: "var(--shadow-float)",
+              }}
+            >
+              <Database className="h-3.5 w-3.5" />
+              <span>Datasets</span>
+            </button>
+          )}
+
+          {effectiveMode === "full" && canToggleScope && (
+            <button
+              type="button"
+              aria-pressed={dimUnrelated}
+              onClick={() => setDimUnrelated((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[12px] font-medium transition-colors"
+              style={{
+                backgroundColor: dimUnrelated ? "var(--bg-active)" : "var(--bg-surface)",
+                borderColor: dimUnrelated ? "var(--border-strong)" : "var(--border-hairline)",
+                color: dimUnrelated ? "var(--ink-primary)" : "var(--ink-secondary)",
+                boxShadow: "var(--shadow-float)",
+              }}
+            >
+              <span>Dim unrelated</span>
+            </button>
           )}
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-1 rounded-md border border-slate-800/90 bg-[#0b1120]/90 p-1 backdrop-blur">
+        {/* Layout + Zoom Controls */}
+        <div
+          className="pointer-events-auto inline-flex items-center gap-1 rounded-md border px-2 py-1.5"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-hairline)",
+            boxShadow: "var(--shadow-float)",
+          }}
+        >
           <button
             type="button"
             onClick={() => setRankDir((d) => (d === "TB" ? "LR" : "TB"))}
-            className="flex items-center gap-1 rounded px-2 py-1 font-mono text-[10px] text-slate-300 hover:bg-slate-800"
-            title="Toggle Top-Down / Left-to-Right DAG"
+            title="Switch graph direction"
+            className="inline-flex h-6 items-center gap-1.5 rounded px-2 text-[12px] font-medium transition-colors hover:bg-[var(--bg-subtle)]"
+            style={{ color: "var(--ink-secondary)" }}
           >
             {rankDir === "TB" ? (
-              <ArrowDownUp className="h-3 w-3" />
+              <ArrowDownUp className="h-3.5 w-3.5" />
             ) : (
-              <ArrowLeftRight className="h-3 w-3" />
+              <ArrowLeftRight className="h-3.5 w-3.5" />
             )}
-            <span>{rankDir === "TB" ? "Top-Down" : "Left-Right"}</span>
+            <span>{rankDir === "TB" ? "Top-down" : "Left-right"}</span>
           </button>
+          <span
+            className="h-4 w-px"
+            style={{ backgroundColor: "var(--border-hairline)" }}
+            aria-hidden="true"
+          />
           <button
             type="button"
-            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 1.2)}
-            className="rounded p-1 text-slate-300 hover:bg-slate-800"
-            aria-label="Zoom in"
-          >
-            <ZoomIn className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 0.8)}
-            className="rounded p-1 text-slate-300 hover:bg-slate-800"
+            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 0.82)}
             aria-label="Zoom out"
+            className="inline-flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--bg-subtle)]"
+            style={{ color: "var(--ink-secondary)" }}
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => cyRef.current?.fit(undefined, 36)}
-            className="rounded p-1 text-slate-300 hover:bg-slate-800"
+            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 1.22)}
+            aria-label="Zoom in"
+            className="inline-flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--bg-subtle)]"
+            style={{ color: "var(--ink-secondary)" }}
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const cy = cyRef.current;
+              if (!cy) return;
+              cy.fit(undefined, 48);
+              if (cy.zoom() > 1.15) {
+                cy.zoom(1.05);
+                cy.center();
+              }
+            }}
             aria-label="Fit graph"
+            className="inline-flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--bg-subtle)]"
+            style={{ color: "var(--ink-secondary)" }}
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Cytoscape Mount */}
+      {/* Cytoscape Canvas */}
       <div ref={containerRef} className="h-full w-full flex-1" />
 
-      {/* Bottom-Left Forensic Legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-3 rounded-md border border-slate-800/90 bg-[#0b1120]/90 px-3 py-1.5 font-mono text-[10px] text-slate-300 backdrop-blur">
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm border border-emerald-400 bg-emerald-500/20" />
+      {/* Quiet Bottom-Left Legend */}
+      <div
+        aria-label="Graph legend"
+        className="pointer-events-none absolute bottom-3.5 left-3.5 z-10 flex flex-wrap items-center gap-3.5 rounded-md border px-3 py-2 text-[11.5px]"
+        style={{
+          backgroundColor: "var(--bg-surface)",
+          borderColor: "var(--border-hairline)",
+          color: "var(--ink-secondary)",
+          boxShadow: "var(--shadow-float)",
+        }}
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-2.5 w-2.5 rounded-[3px] border-[1.5px]"
+            style={{ borderColor: "var(--safe-fg)", backgroundColor: "var(--safe-bg)" }}
+          />
           Permissive
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm border border-amber-400 bg-amber-500/20" />
-          Custom/Copyleft
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-2.5 w-2.5 rounded-[3px] border-[1.5px]"
+            style={{ borderColor: "var(--warn-fg)", backgroundColor: "var(--warn-bg)" }}
+          />
+          Custom / Dataset
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm border border-red-400 bg-red-500/30" />
-          NC Divergence Path
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-2.5 w-2.5 rounded-[3px] border-[1.5px]"
+            style={{ borderColor: "var(--danger-fg)", backgroundColor: "var(--danger-bg)" }}
+          />
+          Non-commercial
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 border-t-2 border-dashed border-purple-400" />
-          Undeclared Config Parent
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-0 w-4 border-t-2 border-dashed"
+            style={{ borderColor: "var(--hidden-fg)" }}
+          />
+          Hidden config parent
         </span>
-        <span className="text-slate-500">· Double-click any model to pivot</span>
       </div>
     </section>
   );

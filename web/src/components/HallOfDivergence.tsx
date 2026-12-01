@@ -1,387 +1,517 @@
 import {
   AlertOctagon,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
   Database,
   EyeOff,
-  Flame,
-  Globe,
-  Loader2,
-  Search,
-  Sparkles,
+  FileWarning,
   X,
 } from "lucide-react";
-import type { CaseStudyRow, CaseStudyTab, SearchHit } from "../types/graph";
-import { isValidHfRepoId } from "../lib/hfLiveScanner";
+import {
+  downloadBarPercent,
+  formatDownloads,
+  splitArtifactId,
+  tierToTone,
+  type SemanticTone,
+} from "../lib/licenseScale";
+import type { CaseStudyRow, CaseStudyTab, KpiStats } from "../types/graph";
 
-interface PinnedDiscovery {
+export type ExplorerTab = "featured" | CaseStudyTab;
+
+interface FeaturedItem {
   modelId: string;
-  badge: string;
-  badgeTone: "crimson" | "violet" | "amber";
-  subtitle: string;
+  declaredLicense: string;
+  concludedLicense: string;
+  tone: SemanticTone;
+  downloads: number;
+  note: string;
 }
 
-const PINNED_DISCOVERIES: PinnedDiscovery[] = [
+const FEATURED_MODELS: FeaturedItem[] = [
   {
     modelId: "mradermacher/MN-12B-Runeweaver-RP-RU-i1-GGUF",
-    badge: "4-HOP NC",
-    badgeTone: "crimson",
-    subtitle: "apache-2.0 → cc-by-nc-4.0 (4 hops)",
-  },
-  {
-    modelId: "Kujira/Underdog-Saluki-27B-1.0-MTP-Abliterated-GGUF",
-    badge: "601K DL · NC",
-    badgeTone: "crimson",
-    subtitle: "apache-2.0 → cc-by-nc-4.0",
+    declaredLicense: "apache-2.0",
+    concludedLicense: "cc-by-nc-4.0",
+    tone: "danger",
+    downloads: 2808,
+    note: "4-hop non-commercial",
   },
   {
     modelId: "mshojaei77/gemma-3-4b-persian-v0",
-    badge: "UNDECLARED ADAPTER",
-    badgeTone: "violet",
-    subtitle: "adapter_config.json → gemma",
-  },
-  {
-    modelId: "paloalma/Le_Triomphant-ECE-TW3",
-    badge: "UNDECLARED MERGE",
-    badgeTone: "violet",
-    subtitle: "18K dl · mergekit_config.yml → MultiVerse_70B",
+    declaredLicense: "apache-2.0",
+    concludedLicense: "gemma",
+    tone: "hidden",
+    downloads: 1123,
+    note: "adapter_config.json",
   },
   {
     modelId: "HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
-    badge: "1.65M DL · DATASET",
-    badgeTone: "amber",
-    subtitle: "apache-2.0 → ShareGPT4Video (cc-by-nc-4.0)",
+    declaredLicense: "apache-2.0",
+    concludedLicense: "cc-by-nc-4.0",
+    tone: "warn",
+    downloads: 1651021,
+    note: "ShareGPT4Video dataset",
+  },
+  {
+    modelId: "Kujira/Underdog-Saluki-27B-1.0-MTP-Abliterated-GGUF",
+    declaredLicense: "apache-2.0",
+    concludedLicense: "cc-by-nc-4.0",
+    tone: "danger",
+    downloads: 601296,
+    note: "1-hop non-commercial",
+  },
+  {
+    modelId: "paloalma/Le_Triomphant-ECE-TW3",
+    declaredLicense: "apache-2.0",
+    concludedLicense: "other",
+    tone: "hidden",
+    downloads: 18279,
+    note: "mergekit_config.yml",
+  },
+  {
+    modelId: "Qwen/Qwen3-14B",
+    declaredLicense: "apache-2.0",
+    concludedLicense: "apache-2.0",
+    tone: "safe",
+    downloads: 13342504,
+    note: "Verified permissive",
   },
 ];
 
 interface HallOfDivergenceProps {
-  activeTab: CaseStudyTab;
-  onTabChange: (tab: CaseStudyTab) => void;
+  collapsed: boolean;
+  stats: KpiStats | null;
+  activeTab: ExplorerTab;
+  onTabChange: (tab: ExplorerTab) => void;
   rows: CaseStudyRow[];
   selectedModelId: string | null;
   onSelectModel: (modelId: string) => void;
-  searchQuery: string;
-  onSearchChange: (q: string) => void;
-  searchHits: SearchHit[];
-  searchMs: number | null;
-  liveScanLoading: boolean;
-  liveScanStatus: string | null;
-  liveScanError: string | null;
-  onScanLiveHf: (repoId: string) => void;
 }
 
-function formatDownloads(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
-
-function badgeClass(tone: "crimson" | "violet" | "amber"): string {
-  if (tone === "crimson") {
-    return "border-red-500/40 bg-red-500/15 text-red-300";
+function StatusGlyph({ tone }: { tone: SemanticTone }) {
+  if (tone === "safe") {
+    return <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--safe-fg)" }} />;
   }
-  if (tone === "violet") {
-    return "border-purple-500/50 bg-purple-500/15 text-purple-200";
+  if (tone === "hidden") {
+    return <EyeOff className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--hidden-fg)" }} />;
   }
-  return "border-amber-500/40 bg-amber-500/15 text-amber-200";
-}
-
-function tierBadgeClass(tier: string): string {
-  switch (tier) {
-    case "permissive":
-      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-300";
-    case "non_commercial":
-      return "border-red-500/40 bg-red-500/15 text-red-300";
-    case "copyleft":
-    case "custom_restrictive":
-      return "border-amber-500/40 bg-amber-500/15 text-amber-300";
-    default:
-      return "border-slate-600 bg-slate-800 text-slate-300";
+  if (tone === "warn") {
+    return <AlertTriangle className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--warn-fg)" }} />;
   }
+  if (tone === "danger") {
+    return <AlertOctagon className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--danger-fg)" }} />;
+  }
+  return <Database className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--ink-muted)" }} />;
 }
 
 export function HallOfDivergence({
+  collapsed,
+  stats,
   activeTab,
   onTabChange,
   rows,
   selectedModelId,
   onSelectModel,
-  searchQuery,
-  onSearchChange,
-  searchHits,
-  searchMs,
-  liveScanLoading,
-  liveScanStatus,
-  liveScanError,
-  onScanLiveHf,
 }: HallOfDivergenceProps) {
-  const trimmed = searchQuery.trim();
-  const canScanLive = isValidHfRepoId(trimmed);
-
-  const tabs: Array<{ id: CaseStudyTab; label: string; icon: typeof AlertOctagon }> = [
-    { id: "weight", label: "Weight", icon: AlertOctagon },
-    { id: "undeclared", label: "Undeclared", icon: EyeOff },
-    { id: "dataset", label: "Datasets", icon: Database },
-    { id: "chokepoints", label: "Chokepoints", icon: Flame },
+  const tabs: Array<{ id: ExplorerTab; label: string }> = [
+    { id: "featured", label: "Featured" },
+    { id: "weight", label: "Weight" },
+    { id: "undeclared", label: "Hidden" },
+    { id: "dataset", label: "Datasets" },
+    { id: "chokepoints", label: "Impact" },
   ];
 
+  const divCount = stats?.divergentModels ?? 0;
+  const undCount = stats?.undeclaredParentModels ?? 0;
+  const pklCount = stats?.pickleOnlyModels ?? 0;
+  const flaggedTotal = divCount + undCount + pklCount;
+  const maxFlag = Math.max(divCount, undCount, pklCount, 1);
+
+  const maxBlast =
+    activeTab === "chokepoints"
+      ? Math.max(...rows.map((r) => r.blastRadius ?? 0), 1)
+      : 1;
+
   return (
-    <aside className="flex h-full w-full flex-col border-r border-slate-800/90 bg-[#0b101d] lg:w-[340px] lg:shrink-0">
-      {/* Search + Live HF Scanner */}
-      <div className="border-b border-slate-800/90 p-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-slate-500" />
-          <input
-            id="modeldna-search"
-            name="modeldna-search"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && canScanLive && searchHits.length === 0) {
-                onScanLiveHf(trimmed);
-              }
-            }}
-            placeholder="Search 3,500 models or paste org/model…"
-            className="w-full rounded-md border border-slate-700/90 bg-[#090d16] py-2 pr-8 pl-8 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
+    <aside
+      aria-label="Model list"
+      className={`flex h-full shrink-0 flex-col overflow-hidden border-r transition-[width,opacity] duration-200 ${
+        collapsed
+          ? "pointer-events-none w-0 border-r-0 opacity-0"
+          : "w-full lg:w-[296px]"
+      }`}
+      style={{
+        backgroundColor: "var(--bg-surface)",
+        borderColor: "var(--border-hairline)",
+      }}
+    >
+      {/* Collapsible Database Breakdown & Filter — Co-located above the list it filters */}
+      <details
+        className="border-b"
+        style={{
+          backgroundColor: "var(--bg-surface)",
+          borderColor: "var(--border-hairline)",
+        }}
+      >
+        <summary className="flex cursor-pointer items-center gap-2 px-3.5 py-2.5 select-none transition-colors hover:bg-[var(--bg-subtle)]">
+          <ChevronDown
+            className="disclosure-chevron h-3.5 w-3.5 shrink-0"
+            style={{ color: "var(--ink-muted)" }}
           />
-          {trimmed && (
-            <button
-              type="button"
-              onClick={() => onSearchChange("")}
-              className="absolute top-2 right-2 rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-              aria-label="Clear search"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={!canScanLive || liveScanLoading}
-            onClick={() => onScanLiveHf(trimmed)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 font-mono text-[11px] font-medium transition ${
-              canScanLive && !liveScanLoading
-                ? "border-violet-500/60 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25"
-                : "cursor-not-allowed border-slate-800 bg-slate-900/60 text-slate-500"
-            }`}
-            title="Fetch live from Hugging Face API + adapter_config.json / mergekit_config.yml into Relate WASM"
-          >
-            {liveScanLoading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-violet-300" />
-            ) : (
-              <Globe className="h-3.5 w-3.5" />
-            )}
-            <span>{liveScanLoading ? "Scanning HF…" : "Scan Live on HF"}</span>
-          </button>
-          {searchMs !== null && trimmed && (
-            <span className="font-mono text-[10px] text-slate-500">
-              {searchMs.toFixed(1)} ms
-            </span>
-          )}
-        </div>
-
-        {liveScanStatus && (
-          <p className="mt-1.5 truncate font-mono text-[10px] text-violet-300">
-            {liveScanStatus}
-          </p>
-        )}
-        {liveScanError && (
-          <p className="mt-1.5 rounded border border-red-500/30 bg-red-500/10 px-2 py-1 font-mono text-[10px] text-red-300">
-            {liveScanError}
-          </p>
-        )}
-      </div>
-
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto">
-        {trimmed ? (
-          <div className="p-2.5">
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Relate FULLTEXT Matches ({searchHits.length})
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <span
+                className="text-[12px] font-semibold"
+                style={{ color: "var(--ink-primary)" }}
+              >
+                Database
+              </span>
+              <span
+                className="tabular-nums text-[11.5px]"
+                style={{ color: "var(--ink-muted)" }}
+              >
+                {stats ? stats.totalModels.toLocaleString() : "—"} models ·{" "}
+                {stats ? flaggedTotal.toLocaleString() : "—"} flagged
               </span>
             </div>
-            {searchHits.length === 0 ? (
-              <div className="rounded-md border border-dashed border-slate-800 bg-[#090d16] p-3 text-center font-mono text-xs text-slate-400">
-                <p>No local match in 3,500-model seed.</p>
-                {canScanLive && (
-                  <button
-                    type="button"
-                    onClick={() => onScanLiveHf(trimmed)}
-                    disabled={liveScanLoading}
-                    className="mt-2 inline-flex items-center gap-1 rounded border border-violet-500/50 bg-violet-500/15 px-2.5 py-1 text-[11px] text-violet-200 hover:bg-violet-500/25"
-                  >
-                    <Globe className="h-3 w-3" />
-                    Scan {trimmed} live on HF
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {searchHits.map((hit) => {
-                  const active = hit.id === selectedModelId;
-                  return (
-                    <button
-                      key={hit.id}
-                      type="button"
-                      onClick={() => onSelectModel(hit.id)}
-                      className={`w-full rounded-md border p-2 text-left transition ${
-                        active
-                          ? "border-emerald-500/60 bg-emerald-500/10"
-                          : "border-slate-800/90 bg-[#090d16]/70 hover:border-slate-700 hover:bg-slate-900/70"
-                      }`}
-                    >
-                      <div className="truncate font-mono text-xs font-medium text-slate-100">
-                        {hit.id}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-                        <span
-                          className={`rounded border px-1.5 py-0.5 ${tierBadgeClass(hit.concludedTier)}`}
-                        >
-                          {hit.declaredLicense} → {hit.concludedLicense}
-                        </span>
-                        {hit.hasUndeclaredParent && (
-                          <span className="rounded border border-purple-500/40 bg-purple-500/15 px-1.5 py-0.5 text-purple-200">
-                            UNDECLARED
-                          </span>
-                        )}
-                        <span className="ml-auto text-slate-500">
-                          {formatDownloads(hit.downloads)} dl
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            {/* 4px stacked proportion bar */}
+            <div
+              className="mt-1.5 flex h-1 w-full gap-0.5 overflow-hidden rounded-full"
+              style={{ backgroundColor: "var(--bg-subtle)" }}
+              aria-hidden="true"
+            >
+              <span
+                className="h-full rounded-full"
+                style={{
+                  width: `${flaggedTotal ? Math.round((divCount / flaggedTotal) * 100) : 34}%`,
+                  backgroundColor: "var(--danger-fg)",
+                }}
+              />
+              <span
+                className="h-full rounded-full"
+                style={{
+                  width: `${flaggedTotal ? Math.round((undCount / flaggedTotal) * 100) : 14}%`,
+                  backgroundColor: "var(--hidden-fg)",
+                }}
+              />
+              <span
+                className="h-full rounded-full"
+                style={{
+                  width: `${flaggedTotal ? Math.round((pklCount / flaggedTotal) * 100) : 52}%`,
+                  backgroundColor: "var(--warn-fg)",
+                }}
+              />
+            </div>
           </div>
-        ) : (
-          <>
-            {/* Pinned 5 Discoveries */}
-            <div className="border-b border-slate-800/80 p-2.5">
-              <div className="mb-2 flex items-center gap-1.5 px-1">
-                <Sparkles className="h-3 w-3 text-amber-400" />
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                  Pinned Real-World Discoveries
+        </summary>
+
+        <div className="flex flex-col gap-1 px-2.5 pb-3 pt-1">
+          {[
+            {
+              tab: "weight" as ExplorerTab,
+              label: "License conflicts",
+              count: divCount,
+              color: "var(--danger-fg)",
+              icon: AlertOctagon,
+            },
+            {
+              tab: "undeclared" as ExplorerTab,
+              label: "Hidden parents",
+              count: undCount,
+              color: "var(--hidden-fg)",
+              icon: EyeOff,
+            },
+            {
+              tab: "pickle" as ExplorerTab,
+              label: "Pickle-only weights",
+              count: pklCount,
+              color: "var(--warn-fg)",
+              icon: FileWarning,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.tab;
+            return (
+              <button
+                key={item.tab}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onTabChange(active ? "featured" : item.tab)}
+                className="grid grid-cols-[16px_1fr_auto] items-center gap-2 rounded-md border px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-[var(--bg-subtle)]"
+                style={{
+                  backgroundColor: active ? "var(--bg-active)" : "transparent",
+                  borderColor: active ? "var(--border-strong)" : "transparent",
+                  color: "var(--ink-primary)",
+                }}
+              >
+                <Icon className="h-3.5 w-3.5" style={{ color: item.color }} />
+                <div>
+                  <div className={active ? "font-semibold" : "font-normal"}>
+                    {item.label}
+                  </div>
+                  <div
+                    className="mt-1 h-[3px] w-full overflow-hidden rounded-full"
+                    style={{ backgroundColor: "var(--bg-subtle)" }}
+                  >
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.max(8, Math.round((item.count / maxFlag) * 100))}%`,
+                        backgroundColor: item.color,
+                      }}
+                    />
+                  </div>
+                </div>
+                <span
+                  className="tabular-nums text-[12px] font-semibold"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  {item.count.toLocaleString()}
                 </span>
-              </div>
-              <div className="space-y-1.5">
-                {PINNED_DISCOVERIES.map((item) => {
-                  const active = item.modelId === selectedModelId;
-                  return (
-                    <button
-                      key={item.modelId}
-                      type="button"
-                      onClick={() => onSelectModel(item.modelId)}
-                      className={`w-full rounded-md border p-2 text-left transition ${
-                        active
-                          ? "border-emerald-500/70 bg-emerald-500/10 shadow-[0_0_12px_rgba(16,185,129,0.12)]"
-                          : "border-slate-800/90 bg-[#090d16]/80 hover:border-slate-700 hover:bg-slate-900/70"
-                      }`}
+              </button>
+            );
+          })}
+
+          <div
+            className="mt-1 flex items-center justify-between border-t px-2 pt-2 text-[11px]"
+            style={{
+              borderColor: "var(--border-hairline)",
+              color: "var(--ink-muted)",
+            }}
+          >
+            <span>Local Relate WASM index</span>
+            <span className="tabular-nums">
+              {stats ? `${stats.totalLineageEdges.toLocaleString()} edges` : "—"}
+            </span>
+          </div>
+        </div>
+      </details>
+
+      {/* Unified Single Tab Bar */}
+      <div
+        role="tablist"
+        aria-label="Filter models"
+        className="flex items-center justify-between gap-0.5 border-b px-2.5 py-2"
+        style={{ borderColor: "var(--border-hairline)" }}
+      >
+        {tabs.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onTabChange(tab.id)}
+              className="rounded px-2 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors"
+              style={
+                active
+                  ? {
+                      backgroundColor: "var(--ink-primary)",
+                      color: "var(--bg-surface)",
+                    }
+                  : { color: "var(--ink-secondary)" }
+              }
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active pickle filter chip when selected from Database drawer */}
+      {activeTab === "pickle" && (
+        <div
+          className="flex items-center justify-between border-b px-3.5 py-2 text-[12px]"
+          style={{
+            backgroundColor: "var(--warn-bg)",
+            borderColor: "var(--warn-border)",
+            color: "var(--warn-fg)",
+          }}
+        >
+          <span className="font-medium">Showing: Pickle-only weights</span>
+          <button
+            type="button"
+            onClick={() => onTabChange("featured")}
+            aria-label="Clear pickle filter"
+            className="inline-flex h-5 w-5 items-center justify-center rounded hover:opacity-75"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Clean Hairline List (Zero nested boxes) */}
+      <div className="flex-1 overflow-y-auto">
+        {activeTab === "featured"
+          ? FEATURED_MODELS.map((item) => {
+              const { org, repo } = splitArtifactId(item.modelId);
+              const active = item.modelId === selectedModelId;
+              const delta =
+                item.declaredLicense === item.concludedLicense
+                  ? item.concludedLicense
+                  : `${item.declaredLicense} → ${item.concludedLicense}`;
+              return (
+                <button
+                  key={item.modelId}
+                  type="button"
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => onSelectModel(item.modelId)}
+                  className="flex w-full flex-col gap-1.5 border-b px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                  style={{
+                    borderColor: "var(--border-hairline)",
+                    backgroundColor: active ? "var(--bg-active)" : undefined,
+                  }}
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="mt-0.5">
+                      <StatusGlyph tone={item.tone} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className="truncate text-[13px] font-semibold tracking-[-0.01em]"
+                        style={{ color: "var(--ink-primary)" }}
+                        title={item.modelId}
+                      >
+                        {repo}
+                      </div>
+                      <div
+                        className="truncate text-[11.5px]"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        {org}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pl-[22px]">
+                    <span
+                      className={`max-w-[198px] truncate rounded border px-1.5 py-0.5 font-mono text-[10.5px] tone-${item.tone}`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider ${badgeClass(item.badgeTone)}`}
-                        >
-                          {item.badge}
-                        </span>
-                      </div>
-                      <div className="mt-1 truncate font-mono text-[11px] font-semibold text-slate-100">
-                        {item.modelId}
-                      </div>
-                      <div className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
-                        {item.subtitle}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 4 Curated Tabs */}
-            <div className="sticky top-0 z-10 grid grid-cols-4 border-b border-slate-800 bg-[#0b101d] p-1.5">
-              {tabs.map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => onTabChange(tab.id)}
-                    className={`flex flex-col items-center gap-0.5 rounded py-1.5 font-mono text-[10px] font-medium transition ${
-                      active
-                        ? "bg-slate-800 text-emerald-300"
-                        : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
-                    }`}
-                  >
-                    <Icon className="h-3 w-3" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Tab Rows */}
-            <div className="space-y-1.5 p-2.5">
-              {rows.map((row, idx) => {
-                const active = row.modelId === selectedModelId;
-                return (
-                  <button
-                    key={`${row.modelId}-${row.parentId ?? idx}`}
-                    type="button"
-                    onClick={() => onSelectModel(row.modelId)}
-                    className={`w-full rounded-md border p-2 text-left transition ${
-                      active
-                        ? "border-emerald-500/60 bg-emerald-500/10"
-                        : "border-slate-800/80 bg-[#090d16]/60 hover:border-slate-700 hover:bg-slate-900/70"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-[11px] font-medium text-slate-100">
-                        {row.modelId}
+                      {delta}
+                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span
+                        className="tabular-nums text-[11px] font-medium"
+                        style={{ color: "var(--ink-secondary)" }}
+                      >
+                        {formatDownloads(item.downloads)}
                       </span>
-                      <span className="shrink-0 font-mono text-[10px] text-slate-500">
-                        {row.blastRadius !== undefined
-                          ? `${row.blastRadius} desc`
-                          : `${formatDownloads(row.downloads)} dl`}
+                      <div
+                        className="h-[3px] w-11 overflow-hidden rounded-full"
+                        style={{ backgroundColor: "var(--border-hairline)" }}
+                        aria-hidden="true"
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${downloadBarPercent(item.downloads)}%`,
+                            backgroundColor: "var(--ink-secondary)",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </button>
+              );
+            })
+          : rows.map((row, idx) => {
+              const { org, repo } = splitArtifactId(row.modelId);
+              const active = row.modelId === selectedModelId;
+              const tone: SemanticTone =
+                activeTab === "undeclared"
+                  ? "hidden"
+                  : activeTab === "pickle"
+                    ? "warn"
+                    : activeTab === "dataset"
+                      ? "warn"
+                      : tierToTone(row.concludedTier);
+
+              const badgeText =
+                activeTab === "undeclared"
+                  ? row.evidenceSource || "repo config"
+                  : activeTab === "chokepoints"
+                    ? row.declaredLicense
+                    : row.declaredLicense === row.concludedLicense
+                      ? row.concludedLicense
+                      : `${row.declaredLicense} → ${row.concludedLicense}`;
+
+              const metricText =
+                activeTab === "chokepoints" && row.blastRadius !== undefined
+                  ? `${row.blastRadius} models`
+                  : formatDownloads(row.downloads);
+
+              const barPct =
+                activeTab === "chokepoints" && row.blastRadius !== undefined
+                  ? Math.max(10, Math.round((row.blastRadius / maxBlast) * 100))
+                  : downloadBarPercent(row.downloads);
+
+              return (
+                <button
+                  key={`${row.modelId}-${row.parentId ?? idx}`}
+                  type="button"
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => onSelectModel(row.modelId)}
+                  className="flex w-full flex-col gap-1.5 border-b px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                  style={{
+                    borderColor: "var(--border-hairline)",
+                    backgroundColor: active ? "var(--bg-active)" : undefined,
+                  }}
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="mt-0.5">
+                      <StatusGlyph tone={tone} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className="truncate text-[13px] font-semibold tracking-[-0.01em]"
+                        style={{ color: "var(--ink-primary)" }}
+                        title={row.modelId}
+                      >
+                        {repo}
+                      </div>
+                      <div
+                        className="truncate text-[11.5px]"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        {activeTab === "undeclared" && row.parentId
+                          ? `→ ${splitArtifactId(row.parentId).repo}`
+                          : org || "Hugging Face"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pl-[22px]">
+                    <span
+                      className={`max-w-[198px] truncate rounded border px-1.5 py-0.5 font-mono text-[10.5px] tone-${tone}`}
+                    >
+                      {badgeText}
+                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span
+                        className="tabular-nums text-[11px] font-medium"
+                        style={{ color: "var(--ink-secondary)" }}
+                      >
+                        {metricText}
                       </span>
+                      <div
+                        className="h-[3px] w-11 overflow-hidden rounded-full"
+                        style={{ backgroundColor: "var(--border-hairline)" }}
+                        aria-hidden="true"
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${barPct}%`,
+                            backgroundColor: "var(--ink-secondary)",
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-                      {activeTab === "undeclared" ? (
-                        <>
-                          <span className="rounded border border-purple-500/40 bg-purple-500/15 px-1.5 py-0.5 text-purple-200">
-                            {row.evidenceSource ?? "config"}
-                          </span>
-                          <span className="truncate text-slate-400">
-                            → {row.parentId}
-                          </span>
-                        </>
-                      ) : activeTab === "chokepoints" ? (
-                        <span
-                          className={`rounded border px-1.5 py-0.5 ${tierBadgeClass(row.concludedTier)}`}
-                        >
-                          {row.declaredLicense} · {row.blastRadius} downstream models
-                        </span>
-                      ) : (
-                        <>
-                          <span
-                            className={`rounded border px-1.5 py-0.5 ${tierBadgeClass(row.concludedTier)}`}
-                          >
-                            {row.declaredLicense} → {row.concludedLicense}
-                          </span>
-                          {row.hops > 0 && (
-                            <span className="text-slate-500">{row.hops}h</span>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
+                  </div>
+                </button>
+              );
+            })}
       </div>
     </aside>
   );

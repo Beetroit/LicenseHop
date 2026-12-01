@@ -403,6 +403,39 @@ LIMIT 30`;
     };
   }
 
+  if (tab === "pickle") {
+    const cypher = `MATCH (m:Model {has_pickle: true})
+RETURN m.id AS model_id,
+       m.downloads AS downloads,
+       m.declared_license AS declared_license,
+       m.concluded_license AS concluded_license,
+       m.concluded_tier AS concluded_tier,
+       m.concluded_source AS concluded_source,
+       m.concluded_source_type AS concluded_source_type,
+       m.concluded_hops AS hops,
+       m.has_divergence AS has_divergence,
+       m.has_undeclared_parent AS has_undeclared_parent
+ORDER BY m.downloads DESC
+LIMIT 30`;
+    const res = mustExec(cypher);
+    return {
+      cypher,
+      elapsedMs: res.elapsedMs,
+      rows: res.rows.map((r) => ({
+        modelId: asString(r.model_id),
+        downloads: asNumber(r.downloads),
+        declaredLicense: asString(r.declared_license),
+        concludedLicense: asString(r.concluded_license),
+        concludedTier: asTier(r.concluded_tier),
+        concludedSource: asString(r.concluded_source),
+        concludedSourceType: asString(r.concluded_source_type),
+        hops: asNumber(r.hops),
+        hasDivergence: asBool(r.has_divergence),
+        hasUndeclaredParent: asBool(r.has_undeclared_parent),
+      })),
+    };
+  }
+
   const cypher = `MATCH (anc:Model)<-[:FINE_TUNED_FROM|MERGED_FROM|QUANTIZED_FROM|ADAPTER_OF*1..6]-(desc:Model)
 MATCH (anc)-[:DECLARES_LICENSE]->(l:License)
 RETURN anc.id AS model_id,
@@ -678,6 +711,7 @@ RETURN m.id AS id,
 
   for (const r of undeclaredRes.rows) {
     const pid = asString(r.parent_id);
+    markChain([modelId, pid]);
     conflicts.push({
       category: "UNDECLARED_PARENT",
       sourceId: pid,

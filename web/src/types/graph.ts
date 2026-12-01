@@ -89,7 +89,7 @@ export interface KpiStats {
   hydrationMs: number;
 }
 
-export type CaseStudyTab = "weight" | "undeclared" | "dataset" | "chokepoints";
+export type CaseStudyTab = "weight" | "undeclared" | "dataset" | "chokepoints" | "pickle";
 
 export interface CaseStudyRow {
   modelId: string;
