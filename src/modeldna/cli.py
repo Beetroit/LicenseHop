@@ -63,29 +63,35 @@ def _is_scannable_file(path: Path) -> bool:
     return path.name in _SCAN_FILENAMES or path.suffix.lower() in _SCAN_EXTENSIONS
 
 
-def scan_repository(dir_path: Path, db_path: Path) -> list[RepoFinding]:
-    """Scan a directory for Hugging Face model IDs and audit them against the store."""
+def scan_repository(target_path: Path, db_path: Path) -> list[RepoFinding]:
+    """Scan a directory or single file for Hugging Face model IDs and audit them."""
     conn = connect_readonly(db_path)
     try:
         store_models = known_model_ids(conn)
         hits: dict[str, set[str]] = {}
 
-        for file_path in sorted(dir_path.rglob("*")):
-            if not file_path.is_file():
-                continue
-            if any(
-                part in _SKIP_DIRS for part in file_path.relative_to(dir_path).parts
-            ):
-                continue
-            if not _is_scannable_file(file_path):
-                continue
+        if target_path.is_file():
+            candidates: list[tuple[Path, str]] = [(target_path, target_path.name)]
+        else:
+            candidates = []
+            for file_path in sorted(target_path.rglob("*")):
+                if not file_path.is_file():
+                    continue
+                if any(
+                    part in _SKIP_DIRS
+                    for part in file_path.relative_to(target_path).parts
+                ):
+                    continue
+                if not _is_scannable_file(file_path):
+                    continue
+                candidates.append((file_path, str(file_path.relative_to(target_path))))
 
+        for file_path, rel_path in candidates:
             try:
                 content = file_path.read_text(encoding="utf-8", errors="ignore")
             except OSError:
                 continue
 
-            rel_path = str(file_path.relative_to(dir_path))
             for pattern in _EXPLICIT_MODEL_PATTERNS:
                 for match in pattern.findall(content):
                     hits.setdefault(match, set()).add(rel_path)
@@ -224,17 +230,17 @@ def _cmd_clean_swap(query_text: str, limit: int, db_path: Path) -> int:
     return 0
 
 
-def _cmd_scan_repo(dir_path: Path, db_path: Path, fail_on_divergence: bool) -> int:
-    if not dir_path.exists() or not dir_path.is_dir():
-        print(f"Directory not found: {dir_path}", file=sys.stderr)
+def _cmd_scan_repo(target_path: Path, db_path: Path, fail_on_divergence: bool) -> int:
+    if not target_path.exists():
+        print(f"Path not found: {target_path}", file=sys.stderr)
         return 2
 
-    findings = scan_repository(dir_path, db_path)
+    findings = scan_repository(target_path, db_path)
     if not findings:
-        print(f"No Hugging Face model references found in {dir_path}")
+        print(f"No Hugging Face model references found in {target_path}")
         return 0
 
-    print(f"ModelDNA Repository Scan: {dir_path}")
+    print(f"ModelDNA Repository Scan: {target_path}")
     print("-" * 106)
     print(f"{'Model':<46} {'Declared':<12} {'Concluded':<16} {'Risks':<24} {'Files'}")
     print("-" * 106)
@@ -332,7 +338,7 @@ def build_parser() -> argparse.ArgumentParser:
         "scan-repo",
         help="Scan a codebase for Hugging Face model IDs and audit them.",
     )
-    scan_cmd.add_argument("dir_path", help="Directory path to scan.")
+    scan_cmd.add_argument("dir_path", help="Directory or file path to scan.")
     scan_cmd.add_argument(
         "--db", default=str(DEFAULT_DB_PATH), help="Path to Relate .rl store."
     )

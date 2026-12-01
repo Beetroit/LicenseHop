@@ -1,0 +1,13 @@
+{
+  "kind": "command",
+  "name": "modeldna",
+  "version": "0.1.0",
+  "protocol": "2025-06-18",
+  "flags": [
+    {"kind": "string", "name": "model", "default": "mshojaei77/gemma-3-4b-persian-v0"},
+    {"kind": "string", "name": "depth", "default": "4"},
+    {"kind": "string", "name": "token", "default": ""}
+  ],
+  "commit": "per-batch",
+  "executable": "modeldna.py"
+}

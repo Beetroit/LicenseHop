@@ -515,8 +515,12 @@ def top_dataset_risks(
     """Top permissive-declared models with upstream :Dataset NC/copyleft training risks."""
     rows = conn.execute(
         """
-        MATCH (m:Model)-[:DECLARES_LICENSE]->(ml:License)
+        MATCH (m:Model {has_divergence: true, concluded_source_type: 'Dataset'})-[:DECLARES_LICENSE]->(ml:License)
         WHERE ml.tier = 'permissive'
+          AND m.concluded_tier IN ['non_commercial', 'copyleft']
+        WITH m
+        ORDER BY m.downloads DESC, m.id ASC
+        LIMIT $limit
         MATCH p = SHORTEST 1 (m)-[:FINE_TUNED_FROM|MERGED_FROM|QUANTIZED_FROM|ADAPTER_OF*0..7]->(:Model)-[:TRAINED_ON]->(d:Dataset)
         MATCH (d)-[:DECLARES_LICENSE]->(dl:License)
         WHERE dl.tier IN ['non_commercial', 'copyleft']
@@ -542,7 +546,6 @@ def top_dataset_risks(
                worst.chain AS chain,
                m.hf_url AS hf_url
         ORDER BY downloads DESC, dataset_rank DESC
-        LIMIT $limit
         """,
         {"limit": limit},
     )

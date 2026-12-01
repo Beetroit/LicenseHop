@@ -1,0 +1,33 @@
+{
+  "mcpServers": {
+    "modeldna-local": {
+      "command": "relate",
+      "args": [
+        "serve",
+        "--mcp",
+        "stdio",
+        "--database",
+        "./data/hf-ecosystem.rl",
+        "--read-only"
+      ],
+      "env": {
+        "RELATE_PREVIEW": "ontology,hybrid-search"
+      }
+    },
+    "modeldna-remote": {
+      "command": "relate",
+      "args": [
+        "serve",
+        "--mcp",
+        "stdio",
+        "--database",
+        ":memory:",
+        "--load",
+        "https://raw.githubusercontent.com/<OWNER>/modeldna/main/data/hf-ecosystem.rl"
+      ],
+      "env": {
+        "RELATE_PREVIEW": "ontology,hybrid-search"
+      }
+    }
+  }
+}

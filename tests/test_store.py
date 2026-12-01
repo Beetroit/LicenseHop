@@ -173,3 +173,27 @@ def test_cli_scan_repo_detects_tainted_model_and_exits_nonzero(tmp_path: Path) -
         )
         == 0
     )
+
+
+def test_cli_scan_repo_supports_single_file_examples() -> None:
+    clean_rc = cli_main(
+        [
+            "scan-repo",
+            "examples/clean_app.py",
+            "--db",
+            str(DEFAULT_DB_PATH),
+            "--fail-on-divergence",
+        ]
+    )
+    assert clean_rc == 0
+
+    tainted_rc = cli_main(
+        [
+            "scan-repo",
+            "examples/tainted_app.py",
+            "--db",
+            str(DEFAULT_DB_PATH),
+            "--fail-on-divergence",
+        ]
+    )
+    assert tainted_rc == 1

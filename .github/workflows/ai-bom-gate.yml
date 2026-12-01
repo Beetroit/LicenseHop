@@ -1,0 +1,64 @@
+name: ModelDNA AI-BOM Compliance Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ai-bom-gate:
+    name: Verify Relate Store, Tests, Proofs, Extension & Repo Scan Gate
+    runs-on: ubuntu-latest
+    env:
+      RELATE_PREVIEW: ontology,hybrid-search
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install Relate CLI
+        run: |
+          curl -sSfL https://relatedb.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.relate/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Relate CLI version
+        run: relate --version
+
+      - name: Install project dependencies
+        run: uv sync
+
+      - name: Verify Relate store integrity
+        run: make verify-store
+
+      - name: Run full test suite (unit + store + MCP guardrail + extension)
+        run: make test
+
+      - name: Run zero-API-key A/B proof benchmark
+        run: make proof
+
+      - name: Validate Relate modeldna extension
+        run: relate extension check ./extensions/modeldna
+
+      - name: Gate PASS — clean permissive example must pass
+        run: uv run modeldna scan-repo examples/clean_app.py --fail-on-divergence
+
+      - name: Gate FAIL — tainted example must be blocked (exit code 1)
+        run: |
+          set +e
+          uv run modeldna scan-repo examples/tainted_app.py --fail-on-divergence
+          rc=$?
+          set -e
+          echo "tainted_app.py scan exit code: $rc"
+          if [ "$rc" -ne 1 ]; then
+            echo "ERROR: Expected exit code 1 for tainted_app.py, got $rc"
+            exit 1
+          fi
