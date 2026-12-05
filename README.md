@@ -2,7 +2,7 @@
 
 **Forensic AI Bill of Materials (AI-BOM) & SPDX 3.0 License Lineage Auditor — powered by Relate v1.4.0 across 3,500 real Hugging Face models with zero database server and zero API keys.**
 
-[![Live WASM Explorer](https://img.shields.io/badge/Live_Demo-Relate_WASM_Explorer-10b981?style=for-the-badge&logo=webassembly&logoColor=white)](https://beetroit.github.io/ModelDna/)
+[![Live WASM Explorer](https://img.shields.io/badge/Live_Demo-Relate_WASM_Explorer-10b981?style=for-the-badge&logo=webassembly&logoColor=white)](https://modeldna.ckellz.dev)
 [![Tests](https://img.shields.io/badge/Tests-69_Passing-22c55e?style=for-the-badge)](./tests)
 [![Relate](https://img.shields.io/badge/Relate-v1.4.0-6366f1?style=for-the-badge)](https://relatedb.ai/)
 [![Zero API Keys](https://img.shields.io/badge/API_Keys-Zero_Required-0ea5e9?style=for-the-badge)](#setup-and-run)
@@ -58,7 +58,7 @@ flowchart LR
 | **Hybrid Search (`COMBINE ... USING WRRF`)** | [src/modeldna/queries.py](src/modeldna/queries.py) | Local 384-dim `BAAI/bge-small-en-v1.5` vector + BM25 full-text search fused with compliance graph filters (`0/5` tainted swaps) |
 | **First-Class Relate Extension** | [extensions/modeldna/](extensions/modeldna/) | Zero-dependency Python MCP extension (`relate run modeldna`) that traces any live HF model + config files into a `.rl` store |
 | **Read-Only MCP Agent Guardrail** | [agent/mcp-config.json](agent/mcp-config.json) & [agent/SKILL.md](agent/SKILL.md) | Drops into Claude Code / Cursor / Antigravity (`write_cypher` disabled; `CREATE` writes verified refused in `tests/test_mcp_and_extension.py`) |
-| **Zero-Server Browser WASM** | [web/](web/) ([Live Explorer](https://beetroit.github.io/ModelDna/)) | `@relate/relate-wasm` (`1.4.0`) in a Module Web Worker hydrating 3,500 models + live HF scanning + Cypher 25 Playground |
+| **Zero-Server Browser WASM** | [web/](web/) ([Live Explorer](https://modeldna.ckellz.dev)) | `@relate/relate-wasm` (`1.4.0`) in a Module Web Worker hydrating 3,500 models + live HF scanning + Cypher 25 Playground |
 
 ---
 
@@ -98,7 +98,7 @@ Full clickable audit report: [data/findings-report.md](data/findings-report.md).
 - **Local Web Dev:** Node.js `>=20`.
 
 ### 1) Zero-Install Browser WASM Explorer (<5 seconds)
-Open **[https://beetroit.github.io/ModelDna/](https://beetroit.github.io/ModelDna/)** — loads Relate WASM (`1.4.0`) in a Web Worker, hydrates all 3,500 real Hugging Face models in-browser, lets you scan **any** live Hugging Face repo ID on demand, and runs live Cypher 25 queries with zero backend server.
+Open **[https://modeldna.ckellz.dev](https://modeldna.ckellz.dev)** — loads Relate WASM (`1.4.0`) in a Web Worker, hydrates all 3,500 real Hugging Face models in-browser, lets you scan **any** live Hugging Face repo ID on demand, and runs live Cypher 25 queries with zero backend server.
 
 ### 2) Zero-Clone Relate MCP Guardrail (1 command)
 Query the committed `.rl` store directly over MCP without even cloning the repo (also pre-configured in [agent/mcp-config.json](agent/mcp-config.json) with drop-in agent instructions in [agent/SKILL.md](agent/SKILL.md)):
