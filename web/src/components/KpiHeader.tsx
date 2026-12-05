@@ -53,11 +53,34 @@ export function KpiHeader({
   onScanLiveHf,
 }: KpiHeaderProps) {
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const hitRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const trimmed = searchQuery.trim();
   const canScanLive = isValidHfRepoId(trimmed);
+  const exactHit = trimmed
+    ? (searchHits.find((h) => h.id.toLowerCase() === trimmed.toLowerCase()) ?? null)
+    : null;
+  const enterTargetsLiveScan = canScanLive && activeIndex === -1 && !exactHit;
+
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [trimmed, searchHits]);
+
+  useEffect(() => {
+    if (activeIndex >= 0) {
+      hitRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeIndex]);
+
+  const selectHit = (modelId: string) => {
+    onSelectModel(modelId);
+    onSearchChange("");
+    setPopoverOpen(false);
+    setActiveIndex(-1);
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -67,6 +90,7 @@ export function KpiHeader({
         setPopoverOpen(true);
       } else if (e.key === "Escape") {
         setPopoverOpen(false);
+        setActiveIndex(-1);
         inputRef.current?.blur();
       }
     };
@@ -163,9 +187,30 @@ export function KpiHeader({
               setPopoverOpen(true);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && canScanLive && searchHits.length === 0) {
-                e.preventDefault();
-                onScanLiveHf(trimmed);
+              if (e.key === "ArrowDown") {
+                setPopoverOpen(true);
+                if (searchHits.length > 0) {
+                  e.preventDefault();
+                  setActiveIndex((prev) =>
+                    prev + 1 >= searchHits.length ? 0 : prev + 1,
+                  );
+                }
+              } else if (e.key === "ArrowUp") {
+                if (searchHits.length > 0) {
+                  e.preventDefault();
+                  setActiveIndex((prev) => (prev <= 0 ? -1 : prev - 1));
+                }
+              } else if (e.key === "Enter") {
+                if (activeIndex >= 0 && searchHits[activeIndex]) {
+                  e.preventDefault();
+                  selectHit(searchHits[activeIndex].id);
+                } else if (exactHit) {
+                  e.preventDefault();
+                  selectHit(exactHit.id);
+                } else if (canScanLive && !liveScanLoading) {
+                  e.preventDefault();
+                  onScanLiveHf(trimmed);
+                }
               }
             }}
             placeholder="Search 3,500 models or paste org/model…"
@@ -211,11 +256,10 @@ export function KpiHeader({
           )}
         </div>
 
-        {/* Floating Search + Live Scan Popover */}
+        {/* Floating Search + Pinned Live Scan Footer */}
         {showPopover && (
           <div
-            role="listbox"
-            className="absolute right-0 left-0 top-[calc(100%+6px)] z-50 max-h-[380px] overflow-y-auto rounded-lg border"
+            className="absolute right-0 left-0 top-[calc(100%+6px)] z-50 flex max-h-[min(380px,calc(100dvh-72px))] flex-col overflow-hidden rounded-lg border"
             style={{
               backgroundColor: "var(--bg-surface)",
               borderColor: "var(--border-strong)",
@@ -224,7 +268,7 @@ export function KpiHeader({
           >
             {liveScanStatus && (
               <div
-                className="flex items-center gap-2 border-b px-3 py-2 text-[12px]"
+                className="flex shrink-0 items-center gap-2 border-b px-3 py-2 text-[12px]"
                 style={{
                   backgroundColor: "var(--hidden-bg)",
                   borderColor: "var(--hidden-border)",
@@ -238,7 +282,7 @@ export function KpiHeader({
 
             {liveScanError && (
               <div
-                className="border-b px-3 py-2 text-[12px]"
+                className="shrink-0 border-b px-3 py-2 text-[12px]"
                 style={{
                   backgroundColor: "var(--danger-bg)",
                   borderColor: "var(--danger-border)",
@@ -249,78 +293,125 @@ export function KpiHeader({
               </div>
             )}
 
-            {searchHits.map((hit) => {
-              const { org, repo } = splitArtifactId(hit.id);
-              const tone = hit.hasUndeclaredParent
-                ? "tone-hidden"
-                : `tone-${tierToTone(hit.concludedTier)}`;
-              const delta =
-                hit.declaredLicense === hit.concludedLicense
-                  ? hit.concludedLicense
-                  : `${hit.declaredLicense} → ${hit.concludedLicense}`;
-              return (
-                <button
-                  key={hit.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectModel(hit.id);
-                    onSearchChange("");
-                    setPopoverOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between gap-3 border-b px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-[var(--bg-subtle)]"
-                  style={{ borderColor: "var(--border-hairline)" }}
-                >
-                  <div className="min-w-0">
-                    <div
-                      className="truncate text-[12.5px] font-semibold"
-                      style={{ color: "var(--ink-primary)" }}
-                    >
-                      {repo}
-                    </div>
-                    <div
-                      className="truncate text-[11px]"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      {org} · {formatDownloads(hit.downloads)} downloads
-                    </div>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[11px] ${tone}`}
-                  >
-                    {delta}
-                  </span>
-                </button>
-              );
-            })}
+            <div role="listbox" className="min-h-0 flex-1 overflow-y-auto">
+              {searchHits.map((hit, idx) => {
+                const { org, repo } = splitArtifactId(hit.id);
+                const tone = hit.hasUndeclaredParent
+                  ? "tone-hidden"
+                  : `tone-${tierToTone(hit.concludedTier)}`;
+                const delta =
+                  hit.declaredLicense === hit.concludedLicense
+                    ? hit.concludedLicense
+                    : `${hit.declaredLicense} → ${hit.concludedLicense}`;
+                const isSelected = idx === activeIndex;
+                const showEnterHint =
+                  isSelected || (activeIndex === -1 && exactHit?.id === hit.id);
 
-            {canScanLive && (
-              <button
-                type="button"
-                disabled={liveScanLoading}
-                onClick={() => onScanLiveHf(trimmed)}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-[12.5px] font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+                return (
+                  <button
+                    key={hit.id}
+                    ref={(el) => {
+                      hitRefs.current[idx] = el;
+                    }}
+                    role="option"
+                    aria-selected={isSelected}
+                    type="button"
+                    onClick={() => selectHit(hit.id)}
+                    className="flex w-full items-center justify-between gap-3 border-b px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-[var(--bg-subtle)]"
+                    style={{
+                      borderColor: "var(--border-hairline)",
+                      backgroundColor: isSelected ? "var(--bg-active)" : undefined,
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div
+                        className="truncate text-[12.5px] font-semibold"
+                        style={{ color: "var(--ink-primary)" }}
+                      >
+                        {repo}
+                      </div>
+                      <div
+                        className="truncate text-[11px]"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        {org} · {formatDownloads(hit.downloads)} downloads
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className={`rounded border px-1.5 py-0.5 font-mono text-[11px] ${tone}`}
+                      >
+                        {delta}
+                      </span>
+                      {showEnterHint && (
+                        <span
+                          className="font-mono text-[11px]"
+                          style={{ color: "var(--ink-muted)" }}
+                          aria-hidden="true"
+                        >
+                          ↵
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+
+              {trimmed && searchHits.length === 0 && !liveScanLoading && (
+                <div
+                  className="px-3 py-3 text-[12px]"
+                  style={{ color: "var(--ink-muted)" }}
+                >
+                  No matching model in local database.
+                </div>
+              )}
+            </div>
+
+            {trimmed && (
+              <div
+                className="shrink-0 border-t"
                 style={{
-                  backgroundColor: "var(--hidden-bg)",
-                  color: "var(--hidden-fg)",
+                  borderColor: canScanLive
+                    ? "var(--hidden-border)"
+                    : "var(--border-hairline)",
                 }}
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Globe className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">
-                    Scan <strong className="font-semibold">{trimmed}</strong> live on Hugging Face
-                  </span>
-                </span>
-                <span className="font-mono text-[11px]">↵</span>
-              </button>
-            )}
-
-            {trimmed && searchHits.length === 0 && !canScanLive && !liveScanLoading && (
-              <div
-                className="px-3 py-3 text-[12px]"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                No matching model in local database. Paste{" "}
-                <span className="font-mono">org/model</span> to scan live from Hugging Face.
+                {canScanLive ? (
+                  <button
+                    type="button"
+                    disabled={liveScanLoading}
+                    onClick={() => onScanLiveHf(trimmed)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-[12.5px] font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+                    style={{
+                      backgroundColor: "var(--hidden-bg)",
+                      color: "var(--hidden-fg)",
+                    }}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Globe className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">
+                        Scan <strong className="font-semibold">{trimmed}</strong> live on Hugging Face
+                      </span>
+                    </span>
+                    {enterTargetsLiveScan && (
+                      <span className="shrink-0 font-mono text-[11px]">↵</span>
+                    )}
+                  </button>
+                ) : (
+                  <div
+                    className="flex items-center gap-2 px-3 py-2 text-[11.5px]"
+                    style={{
+                      backgroundColor: "var(--bg-subtle)",
+                      color: "var(--ink-muted)",
+                    }}
+                  >
+                    <Globe className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                    <span>
+                      Can&apos;t scan without an org — use{" "}
+                      <span className="font-mono">&lt;org&gt;/&lt;model&gt;</span>
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
