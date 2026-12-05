@@ -16,6 +16,7 @@ import {
   tierToTone,
 } from "../lib/licenseScale";
 import type { SearchHit } from "../types/graph";
+import { LicenseDeltaBadge, SignalLegendStrip } from "./LicenseBadge";
 
 export type UiTheme = "light" | "dark";
 
@@ -158,7 +159,7 @@ export function KpiHeader({
             </svg>
           </span>
           <h1
-            className="text-[15px] font-bold tracking-[-0.02em]"
+            className="hidden text-[15px] font-bold tracking-[-0.02em] sm:block"
             style={{ color: "var(--ink-primary)" }}
           >
             ModelDNA
@@ -167,7 +168,7 @@ export function KpiHeader({
       </div>
 
       {/* Center: Unified Search + On-Demand Live HF Scan */}
-      <div ref={wrapRef} className="relative max-w-[440px] flex-1">
+      <div ref={wrapRef} className="min-w-0 max-w-[440px] flex-1 sm:relative">
         <div className="relative flex items-center">
           <Search
             className="pointer-events-none absolute left-2.5 h-3.5 w-3.5"
@@ -259,7 +260,7 @@ export function KpiHeader({
         {/* Floating Search + Pinned Live Scan Footer */}
         {showPopover && (
           <div
-            className="absolute right-0 left-0 top-[calc(100%+6px)] z-50 flex max-h-[min(380px,calc(100dvh-72px))] flex-col overflow-hidden rounded-lg border"
+            className="fixed inset-x-2.5 top-[58px] z-50 flex max-h-[min(380px,calc(100dvh-72px))] flex-col overflow-hidden rounded-lg border sm:absolute sm:inset-x-0 sm:top-[calc(100%+6px)]"
             style={{
               backgroundColor: "var(--bg-surface)",
               borderColor: "var(--border-strong)",
@@ -293,16 +294,14 @@ export function KpiHeader({
               </div>
             )}
 
+            {searchHits.length > 0 && <SignalLegendStrip variant="popover" />}
+
             <div role="listbox" className="min-h-0 flex-1 overflow-y-auto">
               {searchHits.map((hit, idx) => {
                 const { org, repo } = splitArtifactId(hit.id);
                 const tone = hit.hasUndeclaredParent
-                  ? "tone-hidden"
-                  : `tone-${tierToTone(hit.concludedTier)}`;
-                const delta =
-                  hit.declaredLicense === hit.concludedLicense
-                    ? hit.concludedLicense
-                    : `${hit.declaredLicense} → ${hit.concludedLicense}`;
+                  ? "hidden"
+                  : tierToTone(hit.concludedTier);
                 const isSelected = idx === activeIndex;
                 const showEnterHint =
                   isSelected || (activeIndex === -1 && exactHit?.id === hit.id);
@@ -323,7 +322,7 @@ export function KpiHeader({
                       backgroundColor: isSelected ? "var(--bg-active)" : undefined,
                     }}
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div
                         className="truncate text-[12.5px] font-semibold"
                         style={{ color: "var(--ink-primary)" }}
@@ -337,12 +336,13 @@ export function KpiHeader({
                         {org} · {formatDownloads(hit.downloads)} downloads
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[11px] ${tone}`}
-                      >
-                        {delta}
-                      </span>
+                    <div className="flex max-w-[54%] shrink-0 items-center justify-end gap-1.5">
+                      <LicenseDeltaBadge
+                        declaredLicense={hit.declaredLicense}
+                        concludedLicense={hit.concludedLicense}
+                        tone={tone}
+                        align="right"
+                      />
                       {showEnterHint && (
                         <span
                           className="font-mono text-[11px]"
@@ -477,6 +477,7 @@ export function KpiHeader({
           type="button"
           onClick={onTogglePlayground}
           aria-pressed={playgroundOpen}
+          aria-label="Toggle Cypher playground"
           className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)]"
           style={
             playgroundOpen
@@ -493,7 +494,7 @@ export function KpiHeader({
           }
         >
           <Terminal className="h-3.5 w-3.5" />
-          <span>Cypher</span>
+          <span className="hidden sm:inline">Cypher</span>
         </button>
       </div>
     </header>

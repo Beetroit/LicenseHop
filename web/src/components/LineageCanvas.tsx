@@ -12,6 +12,7 @@ import {
 import { humanRelLabel } from "../lib/licenseScale";
 import type { AuditGraphPayload, GraphNodeData } from "../types/graph";
 import type { UiTheme } from "./KpiHeader";
+import { SignalLegendStrip } from "./LicenseBadge";
 
 cytoscape.use(dagre);
 
@@ -248,18 +249,22 @@ export function LineageCanvas({
     const elements: ElementDefinition[] = [
       ...visibleNodes.map((n) => {
         const isCritical = criticalSets.nodeIds.has(n.id);
-        const licLine =
-          n.isFocus && n.hasDivergence
-            ? `${n.declaredLicense} → ${n.concludedLicense}`
-            : n.kind === "Dataset"
-              ? `dataset · ${n.declaredLicense}`
-              : n.declaredLicense;
+        const showDivergenceLabel =
+          n.kind === "Model" &&
+          n.hasDivergence &&
+          n.declaredLicense !== n.concludedLicense;
+        const licLine = showDivergenceLabel
+          ? `claimed: ${n.declaredLicense}\nactual: ${n.concludedLicense}`
+          : n.kind === "Dataset"
+            ? `dataset · ${n.declaredLicense}`
+            : n.declaredLicense;
         return {
           data: {
             id: n.id,
             label: `${truncateLabel(n.label, 24)}\n${licLine}`,
             kind: n.kind,
             borderColor: tierColor(n.concludedTier, palette),
+            hasDivergenceLabel: showDivergenceLabel ? "yes" : "no",
             isFocus: n.isFocus ? "yes" : "no",
             inConflict: n.inConflictPath || (n.isFocus && n.hasDivergence) ? "yes" : "no",
             dimmed: shouldDim && !isCritical ? "yes" : "no",
@@ -319,6 +324,14 @@ export function LineageCanvas({
             "font-size": 11,
             "font-weight": 500,
             "line-height": 1.4,
+          },
+        },
+        {
+          selector: 'node[hasDivergenceLabel = "yes"]',
+          style: {
+            width: 218,
+            height: 66,
+            "text-max-width": "202px",
           },
         },
         {
@@ -699,45 +712,7 @@ export function LineageCanvas({
       <div ref={containerRef} className="h-full w-full flex-1" />
 
       {/* Quiet Bottom-Left Legend */}
-      <div
-        aria-label="Graph legend"
-        className="pointer-events-none absolute bottom-3.5 left-3.5 z-10 flex flex-wrap items-center gap-3.5 rounded-md border px-3 py-2 text-[11.5px]"
-        style={{
-          backgroundColor: "var(--bg-surface)",
-          borderColor: "var(--border-hairline)",
-          color: "var(--ink-secondary)",
-          boxShadow: "var(--shadow-float)",
-        }}
-      >
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="h-2.5 w-2.5 rounded-[3px] border-[1.5px]"
-            style={{ borderColor: "var(--safe-fg)", backgroundColor: "var(--safe-bg)" }}
-          />
-          Permissive
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="h-2.5 w-2.5 rounded-[3px] border-[1.5px]"
-            style={{ borderColor: "var(--warn-fg)", backgroundColor: "var(--warn-bg)" }}
-          />
-          Custom / Dataset
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="h-2.5 w-2.5 rounded-[3px] border-[1.5px]"
-            style={{ borderColor: "var(--danger-fg)", backgroundColor: "var(--danger-bg)" }}
-          />
-          Non-commercial
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="h-0 w-4 border-t-2 border-dashed"
-            style={{ borderColor: "var(--hidden-fg)" }}
-          />
-          Hidden config parent
-        </span>
-      </div>
+      <SignalLegendStrip variant="canvas" />
     </section>
   );
 }

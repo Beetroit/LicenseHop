@@ -340,7 +340,7 @@ export function AuditInspector({
 
         <div
           role="img"
-          aria-label={`License scale from ${node.declaredLicense} to ${node.concludedLicense}`}
+          aria-label={`License scale from claimed ${node.declaredLicense} to actual ${node.concludedLicense}`}
           className="grid grid-cols-5 gap-1"
         >
           {LICENSE_SCALE.map((step) => {
@@ -402,8 +402,12 @@ export function AuditInspector({
           style={{ backgroundColor: "var(--bg-canvas)" }}
         >
           <div className="min-w-0">
-            <div className="text-[11px]" style={{ color: "var(--ink-muted)" }}>
-              Declared
+            <div
+              className="text-[11px]"
+              style={{ color: "var(--ink-muted)" }}
+              title="SPDX Declared License on the model card"
+            >
+              Claimed (card)
             </div>
             <div
               className="truncate font-mono text-[12px] font-semibold"
@@ -417,8 +421,12 @@ export function AuditInspector({
             style={{ color: "var(--ink-muted)" }}
           />
           <div className="min-w-0 text-right">
-            <div className="text-[11px]" style={{ color: "var(--ink-muted)" }}>
-              Concluded
+            <div
+              className="text-[11px]"
+              style={{ color: "var(--ink-muted)" }}
+              title="SPDX Concluded License inherited from upstream lineage"
+            >
+              Actual (inherited)
             </div>
             <div
               className="truncate font-mono text-[12px] font-semibold"
@@ -864,7 +872,12 @@ export function AuditInspector({
                         </>
                       )}
 
-                      <dt style={{ color: "var(--ink-muted)" }}>Declared</dt>
+                      <dt
+                        style={{ color: "var(--ink-muted)" }}
+                        title="SPDX Declared License on the model card"
+                      >
+                        Claimed (card)
+                      </dt>
                       <dd
                         className="m-0 font-mono text-[11.5px] font-medium"
                         style={{ color: "var(--ink-primary)" }}
@@ -872,7 +885,12 @@ export function AuditInspector({
                         {node.declaredLicense}
                       </dd>
 
-                      <dt style={{ color: "var(--ink-muted)" }}>Concluded</dt>
+                      <dt
+                        style={{ color: "var(--ink-muted)" }}
+                        title="SPDX Concluded License inherited from upstream lineage"
+                      >
+                        Actual (inherited)
+                      </dt>
                       <dd
                         className="m-0 font-mono text-[11.5px] font-medium"
                         style={{ color: "var(--ink-primary)" }}

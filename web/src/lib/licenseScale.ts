@@ -135,6 +135,41 @@ export function humanTierLabel(tier: LicenseTier | string): string {
 }
 
 export type SemanticTone = "safe" | "danger" | "warn" | "hidden" | "neutral";
+export type SignalLegendTone = Exclude<SemanticTone, "neutral">;
+
+export interface SignalLegendItem {
+  tone: SignalLegendTone;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+export const SIGNAL_LEGEND: SignalLegendItem[] = [
+  {
+    tone: "safe",
+    label: "Permissive",
+    shortLabel: "Permissive",
+    description: "Card license matches all traced upstream ancestors",
+  },
+  {
+    tone: "warn",
+    label: "Custom / Dataset / Pickle",
+    shortLabel: "Custom / Risk",
+    description: "Custom/copyleft license, training dataset risk, or pickle weights",
+  },
+  {
+    tone: "danger",
+    label: "Non-commercial",
+    shortLabel: "Non-comm.",
+    description: "Inherits a non-commercial restriction (e.g. cc-by-nc-4.0)",
+  },
+  {
+    tone: "hidden",
+    label: "Hidden parent",
+    shortLabel: "Hidden parent",
+    description: "Undeclared upstream model found in adapter_config.json or mergekit_config.yml",
+  },
+];
 
 export function tierToTone(tier: LicenseTier): SemanticTone {
   switch (tier) {
@@ -166,7 +201,7 @@ export function buildVerdict(audit: AuditGraphPayload, node: GraphNodeData): Ver
       return {
         title: "License conflict",
         tone: "danger",
-        summary: `Declared as ${node.declaredLicense}, but inherits ${node.concludedLicense} (${humanTierLabel(node.concludedTier).toLowerCase()}) ${weightConflict.hops} hop${weightConflict.hops === 1 ? "" : "s"} upstream.`,
+        summary: `Claimed on card as ${node.declaredLicense}, but actually inherits ${node.concludedLicense} (${humanTierLabel(node.concludedTier).toLowerCase()}) ${weightConflict.hops} hop${weightConflict.hops === 1 ? "" : "s"} upstream.`,
       };
     }
     if (undeclared) {
@@ -190,7 +225,7 @@ export function buildVerdict(audit: AuditGraphPayload, node: GraphNodeData): Ver
     return {
       title: "Training dataset",
       tone: tierToTone(node.concludedTier),
-      summary: `Upstream dataset in this lineage declaring ${node.declaredLicense}.`,
+      summary: `Upstream dataset in this lineage claiming ${node.declaredLicense}.`,
     };
   }
 
@@ -199,8 +234,8 @@ export function buildVerdict(audit: AuditGraphPayload, node: GraphNodeData): Ver
       title: node.isFocus ? "Verified permissive" : "Permissive ancestor",
       tone: "safe",
       summary: node.isFocus
-        ? `Declared ${node.declaredLicense} matches all traced weight ancestors with safe ${node.weightFormat || "non-pickle"} weights.`
-        : `Upstream model declaring ${node.declaredLicense} with no detected conflicts.`,
+        ? `Claimed ${node.declaredLicense} matches all traced weight ancestors with safe ${node.weightFormat || "non-pickle"} weights.`
+        : `Upstream model claiming ${node.declaredLicense} with no detected conflicts.`,
     };
   }
 
@@ -224,7 +259,7 @@ export function buildVerdict(audit: AuditGraphPayload, node: GraphNodeData): Ver
     title: humanTierLabel(node.concludedTier),
     tone: tierToTone(node.concludedTier),
     summary: node.isFocus
-      ? `Declared ${node.declaredLicense} with concluded tier ${humanTierLabel(node.concludedTier).toLowerCase()}.`
-      : `Upstream model declaring ${node.declaredLicense}.`,
+      ? `Claimed ${node.declaredLicense}; actual inherited tier is ${humanTierLabel(node.concludedTier).toLowerCase()}.`
+      : `Upstream model claiming ${node.declaredLicense}.`,
   };
 }

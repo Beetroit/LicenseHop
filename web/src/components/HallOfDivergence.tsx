@@ -16,6 +16,7 @@ import {
   type SemanticTone,
 } from "../lib/licenseScale";
 import type { CaseStudyRow, CaseStudyTab, KpiStats } from "../types/graph";
+import { LicenseDeltaBadge, SignalLegendStrip } from "./LicenseBadge";
 
 export type ExplorerTab = "featured" | CaseStudyTab;
 
@@ -320,6 +321,8 @@ export function HallOfDivergence({
         })}
       </div>
 
+      <SignalLegendStrip variant="sidebar" />
+
       {/* Active pickle filter chip when selected from Database drawer */}
       {activeTab === "pickle" && (
         <div
@@ -348,10 +351,6 @@ export function HallOfDivergence({
           ? FEATURED_MODELS.map((item) => {
               const { org, repo } = splitArtifactId(item.modelId);
               const active = item.modelId === selectedModelId;
-              const delta =
-                item.declaredLicense === item.concludedLicense
-                  ? item.concludedLicense
-                  : `${item.declaredLicense} → ${item.concludedLicense}`;
               return (
                 <button
                   key={item.modelId}
@@ -385,11 +384,14 @@ export function HallOfDivergence({
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2 pl-[22px]">
-                    <span
-                      className={`max-w-[198px] truncate rounded border px-1.5 py-0.5 font-mono text-[10.5px] tone-${item.tone}`}
-                    >
-                      {delta}
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <LicenseDeltaBadge
+                        declaredLicense={item.declaredLicense}
+                        concludedLicense={item.concludedLicense}
+                        tone={item.tone}
+                        titleOverride={`${item.note}: claims ${item.declaredLicense}, actual ${item.concludedLicense}`}
+                      />
+                    </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <span
                         className="tabular-nums text-[11px] font-medium"
@@ -427,14 +429,12 @@ export function HallOfDivergence({
                       ? "warn"
                       : tierToTone(row.concludedTier);
 
-              const badgeText =
+              const badgeOverride =
                 activeTab === "undeclared"
                   ? row.evidenceSource || "repo config"
                   : activeTab === "chokepoints"
                     ? row.declaredLicense
-                    : row.declaredLicense === row.concludedLicense
-                      ? row.concludedLicense
-                      : `${row.declaredLicense} → ${row.concludedLicense}`;
+                    : undefined;
 
               const metricText =
                 activeTab === "chokepoints" && row.blastRadius !== undefined
@@ -475,18 +475,21 @@ export function HallOfDivergence({
                         style={{ color: "var(--ink-muted)" }}
                       >
                         {activeTab === "undeclared" && row.parentId
-                          ? `→ ${splitArtifactId(row.parentId).repo}`
+                          ? `Hidden parent: ${splitArtifactId(row.parentId).repo}`
                           : org || "Hugging Face"}
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pl-[22px]">
-                    <span
-                      className={`max-w-[198px] truncate rounded border px-1.5 py-0.5 font-mono text-[10.5px] tone-${tone}`}
-                    >
-                      {badgeText}
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <LicenseDeltaBadge
+                        declaredLicense={row.declaredLicense}
+                        concludedLicense={row.concludedLicense}
+                        tone={tone}
+                        labelOverride={badgeOverride}
+                      />
+                    </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <span
                         className="tabular-nums text-[11px] font-medium"
