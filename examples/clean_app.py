@@ -2,7 +2,7 @@
 
 Both models are verified in `data/hf-ecosystem.rl` as `has_divergence = false`,
 `concluded_tier = 'permissive'`, `has_undeclared_parent = false`, and
-`has_pickle = false`. Passes `modeldna scan-repo --fail-on-divergence` cleanly.
+`has_pickle = false`. Passes `licensehop scan-repo --fail-on-divergence` cleanly.
 """
 
 from __future__ import annotations

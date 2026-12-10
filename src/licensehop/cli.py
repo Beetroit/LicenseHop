@@ -1,4 +1,4 @@
-"""Command-line entry point for ModelDNA."""
+"""Command-line entry point for LicenseHop."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from modeldna import __version__
-from modeldna.licenses import classify_license
-from modeldna.queries import (
+from licensehop import __version__
+from licensehop.licenses import classify_license
+from licensehop.queries import (
     DEFAULT_DB_PATH,
     ModelAudit,
     audit_model,
@@ -124,7 +124,7 @@ def _cmd_stats(db_path: Path) -> int:
     finally:
         conn.close()
 
-    print(f"ModelDNA Store Stats ({db_path})")
+    print(f"LicenseHop Store Stats ({db_path})")
     print("-" * 52)
     print(f"  Models:                    {s.models:,}")
     print(f"  Datasets:                  {s.datasets:,}")
@@ -157,7 +157,7 @@ def _cmd_audit(model_id: str, db_path: Path, as_json: bool) -> int:
         print(json.dumps(result.to_dict(), indent=2))
         return 0
 
-    print(f"ModelDNA Audit: {result.model_id}")
+    print(f"LicenseHop Audit: {result.model_id}")
     print("-" * 72)
     print(f"  HF URL:              {result.hf_url}")
     print(f"  Commit SHA:          {result.commit_sha or 'n/a'}")
@@ -240,7 +240,7 @@ def _cmd_scan_repo(target_path: Path, db_path: Path, fail_on_divergence: bool) -
         print(f"No Hugging Face model references found in {target_path}")
         return 0
 
-    print(f"ModelDNA Repository Scan: {target_path}")
+    print(f"LicenseHop Repository Scan: {target_path}")
     print("-" * 106)
     print(f"{'Model':<46} {'Declared':<12} {'Concluded':<16} {'Risks':<24} {'Files'}")
     print("-" * 106)
@@ -286,13 +286,13 @@ def _cmd_scan_repo(target_path: Path, db_path: Path, fail_on_divergence: bool) -
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="modeldna",
-        description="ModelDNA: AI model lineage and SPDX 3.0 license compliance toolkit.",
+        prog="licensehop",
+        description="LicenseHop: AI model lineage and SPDX 3.0 license compliance toolkit.",
     )
     parser.add_argument(
         "--version",
         action="version",
-        version=f"modeldna {__version__}",
+        version=f"licensehop {__version__}",
     )
     subparsers = parser.add_subparsers(dest="command")
 

@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 import relate
 
-from modeldna.cli import main as cli_main
-from modeldna.ontology import read_ontology
-from modeldna.queries import (
+from licensehop.cli import main as cli_main
+from licensehop.ontology import read_ontology
+from licensehop.queries import (
     DEFAULT_DB_PATH,
     audit_model,
     chokepoint_ancestors,
@@ -46,7 +46,7 @@ def test_store_opens_readonly_and_has_expected_counts(conn: relate.Connection) -
 def test_ontology_is_stored_and_readable() -> None:
     yaml_text = read_ontology(DEFAULT_DB_PATH)
     assert yaml_text is not None
-    assert "modeldna-spdx3-aibom" in yaml_text
+    assert "licensehop-spdx3-aibom" in yaml_text
     for node_label in ("Model", "Dataset", "License", "Organization", "Paper"):
         assert node_label in yaml_text
     for rel_type in (

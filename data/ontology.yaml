@@ -1,6 +1,6 @@
 schema: "https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json"
-id: "modeldna-spdx3-aibom"
-name: "ModelDNA SPDX-3.0 AI-BOM"
+id: "licensehop-spdx3-aibom"
+name: "LicenseHop SPDX-3.0 AI-BOM"
 version: "1.0.0"
 description: >-
   SPDX 3.0 AI Bill of Materials (AI-BOM) lineage and license compliance graph

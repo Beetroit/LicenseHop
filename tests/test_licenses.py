@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from modeldna.licenses import (
+from licensehop.licenses import (
     COPYLEFT_LICENSES,
     CUSTOM_RESTRICTIVE_LICENSES,
     NON_COMMERCIAL_LICENSES,

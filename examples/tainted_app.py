@@ -1,6 +1,6 @@
 """Demo application referencing models with upstream license & undeclared-parent risks.
 
-Used by `.github/workflows/ai-bom-gate.yml` to verify that `modeldna scan-repo`
+Used by `.github/workflows/ai-bom-gate.yml` to verify that `licensehop scan-repo`
 catches both multi-hop non-commercial weight taint and hidden `adapter_config.json`
 parents and exits non-zero under `--fail-on-divergence`.
 """

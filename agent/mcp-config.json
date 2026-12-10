@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "modeldna-local": {
+    "licensehop-local": {
       "command": "relate",
       "args": [
         "serve",
@@ -14,7 +14,7 @@
         "RELATE_PREVIEW": "ontology,hybrid-search"
       }
     },
-    "modeldna-remote": {
+    "licensehop-remote": {
       "command": "relate",
       "args": [
         "serve",
@@ -23,7 +23,7 @@
         "--database",
         ":memory:",
         "--load",
-        "https://raw.githubusercontent.com/Beetroit/ModelDna/main/data/hf-ecosystem.rl",
+        "https://raw.githubusercontent.com/Beetroit/LicenseHop/main/data/hf-ecosystem.rl",
         "--read-only"
       ],
       "env": {

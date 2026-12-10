@@ -1,7 +1,7 @@
 .PHONY: proof test verify-store web web-build
 
 proof:
-	RELATE_PREVIEW=ontology,hybrid-search .venv/bin/python -m modeldna.proof
+	RELATE_PREVIEW=ontology,hybrid-search .venv/bin/python -m licensehop.proof
 
 test:
 	RELATE_PREVIEW=ontology,hybrid-search .venv/bin/pytest -v

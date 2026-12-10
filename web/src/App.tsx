@@ -23,7 +23,7 @@ const INITIAL_MODEL_ID = "mradermacher/MN-12B-Runeweaver-RP-RU-i1-GGUF";
 
 function readInitialTheme(): UiTheme {
   try {
-    const saved = localStorage.getItem("modeldna-theme");
+    const saved = localStorage.getItem("licensehop-theme");
     if (saved === "dark" || saved === "light") return saved;
   } catch {
     // ignore storage access restrictions
@@ -68,7 +68,7 @@ export function App() {
       meta.setAttribute("content", theme);
     }
     try {
-      localStorage.setItem("modeldna-theme", theme);
+      localStorage.setItem("licensehop-theme", theme);
     } catch {
       // ignore
     }
@@ -278,7 +278,7 @@ export function App() {
                 className="m-0 text-[15px] font-bold tracking-[-0.02em]"
                 style={{ color: "var(--ink-primary)" }}
               >
-                ModelDNA
+                LicenseHop
               </h1>
               <p
                 className="m-0 text-[12px]"

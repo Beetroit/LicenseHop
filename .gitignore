@@ -17,7 +17,7 @@ web/dist/
 modeldna_artifacts.zip
 output_modeldna/
 
-# Explicitly keep ModelDNA store artifacts, reports, seed graph, and screenshots tracked
+# Explicitly keep LicenseHop store artifacts, reports, seed graph, and screenshots tracked
 !data/*.rl
 !data/*.md
 !web/public/seed-graph.json

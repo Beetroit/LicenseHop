@@ -1,4 +1,4 @@
-"""Store, retrieve, and compact the ModelDNA Relate Ontology Graph Spec."""
+"""Store, retrieve, and compact the LicenseHop Relate Ontology Graph Spec."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def store_ontology(
         conn.execute("CALL db.ontology.set($yaml)", {"yaml": yaml_text}).consume()
         row = conn.execute("CALL db.ontology.get('yaml')").single()
         stored_yaml = str(row["ontology"])
-        if not stored_yaml or "modeldna-spdx3-aibom" not in stored_yaml:
+        if not stored_yaml or "licensehop-spdx3-aibom" not in stored_yaml:
             raise RuntimeError(
                 "Ontology verification failed: unexpected payload returned by db.ontology.get('yaml')."
             )
@@ -100,7 +100,7 @@ def compact_store(db_path: str | Path = DEFAULT_DB_PATH) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Store and verify the ModelDNA Relate ontology."
+        description="Store and verify the LicenseHop Relate ontology."
     )
     parser.add_argument(
         "--db", default=str(DEFAULT_DB_PATH), help="Path to Relate .rl store."
@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
 
     stored = store_ontology(args.db, args.ontology, compact=not args.no_compact)
     verified = read_ontology(args.db)
-    if not verified or "modeldna-spdx3-aibom" not in verified:
+    if not verified or "licensehop-spdx3-aibom" not in verified:
         print(
             "ERROR: Failed to verify stored ontology after compaction.", file=sys.stderr
         )

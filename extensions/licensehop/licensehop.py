@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""modeldna — a Relate extension (MCP stdio client).
+"""licensehop — a Relate extension (MCP stdio client).
 
-Scaffolded by `relate extension init modeldna --lang py`. Traces Hugging Face
+Scaffolded by `relate extension init licensehop --lang py`. Traces Hugging Face
 model lineage recursively (including undeclared `adapter_config.json` and
 `mergekit_config.yml` parents and training dataset licenses), writes an
 SPDX-3.0 AI-BOM subgraph into the Relate store, runs fixed-point Cypher license
@@ -27,7 +27,7 @@ from typing import Any
 # handshake's `protocolVersion`. A host that answers another revision fails
 # the handshake instead of downgrading.
 PROTOCOL_VERSION = "2025-06-18"
-NAME = "modeldna"
+NAME = "licensehop"
 VERSION = "0.1.0"
 
 
@@ -110,12 +110,12 @@ class Client:
 
 
 # ---------------------------------------------------------------------------
-# ModelDNA stdlib-only license classifier & Hugging Face lineage crawler
+# LicenseHop stdlib-only license classifier & Hugging Face lineage crawler
 # ---------------------------------------------------------------------------
 
 HF_BASE = "https://huggingface.co"
 HTTP_TIMEOUT_SECS = 15
-USER_AGENT = f"ModelDNA-Relate-Extension/{VERSION}"
+USER_AGENT = f"LicenseHop-Relate-Extension/{VERSION}"
 
 REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 DATASET_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?$")
@@ -218,7 +218,7 @@ def normalize_license(raw: str | None) -> str:
 
 
 def classify_license_info(raw: str | None) -> dict[str, Any]:
-    """Classify a license using ModelDNA's Relate 1..5 rank convention."""
+    """Classify a license using LicenseHop's Relate 1..5 rank convention."""
     if not raw or not str(raw).strip():
         return {
             "spdx_id": "unknown",
@@ -302,13 +302,13 @@ def hf_fetch_text(url: str, token: str) -> str | None:
             if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
                 time.sleep(1.0)
                 continue
-            sys.stderr.write(f"modeldna: HTTP {exc.code} fetching {url}\n")
+            sys.stderr.write(f"licensehop: HTTP {exc.code} fetching {url}\n")
             return None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             if attempt == 0:
                 time.sleep(1.0)
                 continue
-            sys.stderr.write(f"modeldna: network error fetching {url}: {exc}\n")
+            sys.stderr.write(f"licensehop: network error fetching {url}: {exc}\n")
             return None
     return None
 
@@ -677,7 +677,7 @@ def walk(client: Client, envelope: dict[str, Any]) -> None:
 
     if not REPO_SLUG_RE.match(root_model):
         raise SystemExit(
-            f"modeldna: invalid Hugging Face model repo ID: {root_model!r}"
+            f"licensehop: invalid Hugging Face model repo ID: {root_model!r}"
         )
 
     visited_models: dict[str, dict[str, Any]] = {}
@@ -829,7 +829,7 @@ def walk(client: Client, envelope: dict[str, Any]) -> None:
     undeclared_rows = undeclared_res.get("rows") or []
 
     lines = [
-        f"ModelDNA Trace Complete: {root_model}",
+        f"LicenseHop Trace Complete: {root_model}",
         f"  Traced: {len(visited_models)} model(s), {len(lineage_edges)} lineage edge(s), {len(dataset_rows)} dataset(s) (max_depth={max_depth})",
         f"  Declared License:   {row.get('declared_license', 'unknown')}",
         f"  Concluded License:  {row.get('concluded_license', 'unknown')} ({row.get('concluded_tier', 'unknown')})",

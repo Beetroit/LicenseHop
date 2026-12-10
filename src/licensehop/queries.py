@@ -1,4 +1,4 @@
-"""Read-only Relate Cypher 25 queries for ModelDNA lineage auditing and clean-swap search."""
+"""Read-only Relate Cypher 25 queries for LicenseHop lineage auditing and clean-swap search."""
 
 from __future__ import annotations
 

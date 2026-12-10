@@ -1,14 +1,14 @@
 ---
-name: modeldna-compliance-guardrail
+name: licensehop-compliance-guardrail
 description: >-
   Pre-flight AI-BOM license compliance and lineage guardrail backed by a
-  read-only Relate MCP server over the ModelDNA Hugging Face ecosystem graph.
+  read-only Relate MCP server over the LicenseHop Hugging Face ecosystem graph.
   Use before adding, importing, fine-tuning, or deploying any Hugging Face model.
 ---
 
-# ModelDNA Compliance Guardrail
+# LicenseHop Compliance Guardrail
 
-Whenever the user asks to add, import, fine-tune, quantize, or deploy a Hugging Face model (e.g. `from_pretrained(...)`, `ollama`, `vllm`, `llama.cpp`, Dockerfiles, or YAML configs), **FIRST** query the read-only ModelDNA Relate MCP server (`read_cypher`) before writing code or approving the dependency.
+Whenever the user asks to add, import, fine-tune, quantize, or deploy a Hugging Face model (e.g. `from_pretrained(...)`, `ollama`, `vllm`, `llama.cpp`, Dockerfiles, or YAML configs), **FIRST** query the read-only LicenseHop Relate MCP server (`read_cypher`) before writing code or approving the dependency.
 
 ## Mandatory Pre-Flight Checks
 
@@ -20,7 +20,7 @@ For every candidate `model_id`, inspect:
 
 If `has_divergence = true`, `concluded_tier <> 'permissive'`, `has_undeclared_parent = true`, or `has_pickle = true`:
 1. **Warn the user explicitly** with the exact license conflict chain and risk category (`WEIGHT_LINEAGE_CONFLICT`, `DATASET_TRAINING_RISK`, or `UNDECLARED_PARENT`).
-2. **Propose 3–5 clean permissive replacements** using query (c) below (or `modeldna clean-swap "<query>"`).
+2. **Propose 3–5 clean permissive replacements** using query (c) below (or `licensehop clean-swap "<query>"`).
 
 ---
 
@@ -109,4 +109,4 @@ LIMIT 5
 ```
 
 > **Tip:** For 384-dim semantic + fulltext Hybrid WRRF ranking locally (zero API keys), run:
-> `modeldna clean-swap "<task or architecture description>" --limit 5`
+> `licensehop clean-swap "<task or architecture description>" --limit 5`

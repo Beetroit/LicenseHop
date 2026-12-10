@@ -162,7 +162,7 @@ export function KpiHeader({
             className="hidden text-[15px] font-bold tracking-[-0.02em] sm:block"
             style={{ color: "var(--ink-primary)" }}
           >
-            ModelDNA
+            LicenseHop
           </h1>
         </div>
       </div>
@@ -177,8 +177,8 @@ export function KpiHeader({
           />
           <input
             ref={inputRef}
-            id="modeldna-search"
-            name="modeldna-search"
+            id="licensehop-search"
+            name="licensehop-search"
             type="text"
             autoComplete="off"
             value={searchQuery}

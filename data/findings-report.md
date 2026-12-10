@@ -1,4 +1,4 @@
-# ModelDNA — Real Hugging Face AI-BOM Audit Findings
+# LicenseHop — Real Hugging Face AI-BOM Audit Findings
 
 - **Models crawled**: 3,500
 - **Lineage edges**: 3,809 | **Datasets**: 792

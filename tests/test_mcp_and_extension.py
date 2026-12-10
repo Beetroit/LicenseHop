@@ -12,7 +12,7 @@ from typing import cast
 import pytest
 
 STORE_PATH = Path("data/hf-ecosystem.rl")
-EXTENSION_DIR = Path("extensions/modeldna")
+EXTENSION_DIR = Path("extensions/licensehop")
 
 
 class _McpStdioSession:
@@ -85,7 +85,7 @@ def test_mcp_readonly_guardrail_live() -> None:
             {
                 "protocolVersion": "2025-06-18",
                 "capabilities": {},
-                "clientInfo": {"name": "modeldna-pytest", "version": "0.1.0"},
+                "clientInfo": {"name": "licensehop-pytest", "version": "0.1.0"},
             },
         )
         assert "error" not in init_resp, f"initialize failed: {init_resp}"

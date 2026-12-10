@@ -1,4 +1,4 @@
-name: Deploy ModelDNA Web (GitHub Pages)
+name: Deploy LicenseHop Web (GitHub Pages)
 
 on:
   push:

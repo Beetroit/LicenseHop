@@ -1,6 +1,6 @@
-"""ModelDNA: AI model lineage and SPDX 3.0 license compliance graph."""
+"""LicenseHop: AI model lineage and SPDX 3.0 license compliance graph."""
 
-from modeldna.licenses import (
+from licensehop.licenses import (
     ClassificationSource,
     LicenseClassification,
     LicenseTier,

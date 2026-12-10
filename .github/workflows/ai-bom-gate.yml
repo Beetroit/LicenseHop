@@ -1,4 +1,4 @@
-name: ModelDNA AI-BOM Compliance Gate
+name: LicenseHop AI-BOM Compliance Gate
 
 on:
   push:
@@ -45,16 +45,16 @@ jobs:
       - name: Run zero-API-key A/B proof benchmark
         run: make proof
 
-      - name: Validate Relate modeldna extension
-        run: relate extension check ./extensions/modeldna
+      - name: Validate Relate licensehop extension
+        run: relate extension check ./extensions/licensehop
 
       - name: Gate PASS — clean permissive example must pass
-        run: uv run modeldna scan-repo examples/clean_app.py --fail-on-divergence
+        run: uv run licensehop scan-repo examples/clean_app.py --fail-on-divergence
 
       - name: Gate FAIL — tainted example must be blocked (exit code 1)
         run: |
           set +e
-          uv run modeldna scan-repo examples/tainted_app.py --fail-on-divergence
+          uv run licensehop scan-repo examples/tainted_app.py --fail-on-divergence
           rc=$?
           set -e
           echo "tainted_app.py scan exit code: $rc"

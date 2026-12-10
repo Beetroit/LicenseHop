@@ -1,4 +1,4 @@
-"""Zero-API-key A/B Proof Benchmark for ModelDNA on data/hf-ecosystem.rl."""
+"""Zero-API-key A/B Proof Benchmark for LicenseHop on data/hf-ecosystem.rl."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 os.environ.setdefault("RELATE_PREVIEW", "ontology,hybrid-search")
 
-from modeldna.queries import (
+from licensehop.queries import (
     DEFAULT_DB_PATH,
     audit_model,
     clean_swap_recommendations,
@@ -45,7 +45,7 @@ def run_proof(db_path: str | Path = DEFAULT_DB_PATH) -> int:
     try:
         stats = store_stats(conn)
         print("=" * 94)
-        print("MODELDNA — ZERO-API-KEY A/B PROOF BENCHMARK (Relate v1.4.0 Read-Only)")
+        print("LICENSEHOP — ZERO-API-KEY A/B PROOF BENCHMARK (Relate v1.4.0 Read-Only)")
         print("=" * 94)
         print(
             f"Store: {db_path} | Models: {stats.models:,} | Datasets: {stats.datasets:,} | "
