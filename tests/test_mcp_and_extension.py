@@ -59,7 +59,7 @@ def test_mcp_readonly_guardrail_live() -> None:
         pytest.skip("`relate` CLI binary not installed on PATH")
 
     env = dict(os.environ)
-    env["RELATE_PREVIEW"] = "ontology,hybrid-search"
+    env["RELATE_PREVIEW"] = "ontology"
 
     proc = subprocess.Popen(
         [

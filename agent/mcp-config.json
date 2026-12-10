@@ -11,7 +11,7 @@
         "--read-only"
       ],
       "env": {
-        "RELATE_PREVIEW": "ontology,hybrid-search"
+        "RELATE_PREVIEW": "ontology"
       }
     },
     "licensehop-remote": {
@@ -27,7 +27,7 @@
         "--read-only"
       ],
       "env": {
-        "RELATE_PREVIEW": "ontology,hybrid-search"
+        "RELATE_PREVIEW": "ontology"
       }
     }
   }

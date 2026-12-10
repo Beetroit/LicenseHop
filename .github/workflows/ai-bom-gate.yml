@@ -10,7 +10,7 @@ jobs:
     name: Verify Relate Store, Tests, Proofs, Extension & Repo Scan Gate
     runs-on: ubuntu-latest
     env:
-      RELATE_PREVIEW: ontology,hybrid-search
+      RELATE_PREVIEW: ontology
 
     steps:
       - name: Checkout repository
